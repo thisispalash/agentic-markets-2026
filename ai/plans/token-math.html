@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ardorinator 3000 — Token math</title>
+<style>
+  :root {
+    --bg: #10110f;
+    --paper: #1a1b17;
+    --paper-2: #23241f;
+    --line: #34362e;
+    --text: #f3f1e8;
+    --muted: #a7a89c;
+    --gold: #e4b15a;
+    --gold-dim: rgba(228, 177, 90, 0.14);
+    --green: #8fce7a;
+    --green-dim: rgba(143, 206, 122, 0.12);
+    --red: #e3847a;
+    --red-dim: rgba(227, 132, 122, 0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 56px 22px 80px; }
+  .kicker {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 10px;
+  }
+  h1 { font-size: 2.5rem; font-weight: 600; letter-spacing: -0.03em; margin: 0 0 12px; }
+  h2 {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.15rem;
+    font-weight: 650;
+    margin: 48px 0 12px;
+  }
+  p { margin: 0 0 12px; color: var(--muted); }
+  strong { color: var(--text); font-weight: 650; }
+  code, .num {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.92em;
+  }
+  .lede { font-size: 1.18rem; color: var(--text); }
+  .rule {
+    background: var(--gold-dim);
+    border: 1px solid rgba(228, 177, 90, 0.35);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin: 22px 0 8px;
+    color: var(--text);
+  }
+  .formula {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin: 14px 0;
+  }
+  .formula div { margin: 6px 0; }
+  .formula .num { color: var(--gold); }
+  .piles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+  .pile {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .pile h3 { margin: 0 0 6px; font-size: 1rem; }
+  .pile p { margin: 0; }
+  .ops { display: grid; gap: 10px; margin-top: 12px; }
+  .op {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .op b {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.85rem;
+  }
+  .op.award b { color: var(--gold); }
+  .op.expire b { color: var(--green); }
+  .op.redeem b { color: var(--text); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 8px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.92rem;
+  }
+  th, td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
+  td.step { color: var(--text); }
+  tr.mark td { background: var(--green-dim); color: var(--text); }
+  tr.bad td { background: var(--red-dim); }
+  .note { font-size: 0.95rem; }
+  .call {
+    border-left: 3px solid var(--gold);
+    padding: 4px 0 4px 14px;
+    margin: 16px 0;
+    color: var(--text);
+  }
+  .wrong { border-left-color: var(--red); }
+  ul { margin: 8px 0 12px; padding-left: 18px; color: var(--muted); }
+  li { margin: 6px 0; }
+  .footer {
+    margin-top: 56px;
+    color: var(--muted);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.85rem;
+  }
+  @media (max-width: 640px) {
+    .piles, .op { grid-template-columns: 1fr; }
+    h1 { font-size: 2rem; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="kicker">Ardorinator 3000</div>
+  <h1>Token math</h1>
+  <p class="lede">100 new points always come with 1 USDC from the brand. Expiry is the only thing that makes a point worth more. A Uniswap pool does not do that job.</p>
+
+  <div class="rule">
+    <strong>The award never changes.</strong> Every time the brand gives a reward, it mints 100 points to that customer and puts 1 USDC into the pot. It does this the first time and the thousandth time.
+  </div>
+
+  <h2>Two piles</h2>
+  <p>Everything in the rate is these two numbers. Customer points are not inside the pool. The pool is not the pot.</p>
+  <div class="piles">
+    <div class="pile">
+      <h3>Points alive</h3>
+      <p>Minted, and not yet expired, and not yet spent. Each customer holds their own. The total is what matters for the rate.</p>
+    </div>
+    <div class="pile">
+      <h3>USDC in the pot</h3>
+      <p>The USDC the brand has deposited, minus the USDC already paid out when someone spent points. The hook contract holds this. The pool does not.</p>
+    </div>
+  </div>
+
+  <div class="formula">
+    <div>points for 1 USDC = <span class="num">points alive ÷ USDC in the pot</span></div>
+    <div>USDC paid for spending n points = <span class="num">n × USDC in the pot ÷ points alive</span></div>
+  </div>
+
+  <h2>Three things that can happen</h2>
+  <div class="ops">
+    <div class="op award">
+      <b>Award</b>
+      <div>Points alive go up by 100. The pot goes up by 1 USDC. This is the brand paying the backing in advance.</div>
+    </div>
+    <div class="op expire">
+      <b>Expire</b>
+      <div>Points alive go down. The pot does not move. The same USDC is now shared by fewer points, so each survivor is worth more.</div>
+    </div>
+    <div class="op redeem">
+      <b>Spend</b>
+      <div>Pay out the formula, then lower both piles by what was spent. The rate stays the same for everyone who remains.</div>
+    </div>
+  </div>
+
+  <h2>Two customers, so the move is obvious</h2>
+  <p>Ada and Bo each get one award. Then Ada lets hers expire.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Step</th>
+        <th>Points alive</th>
+        <th>USDC in pot</th>
+        <th>Points per 1 USDC</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="step">Ada earns</td>
+        <td>100</td>
+        <td>1</td>
+        <td>100</td>
+      </tr>
+      <tr>
+        <td class="step">Bo earns</td>
+        <td>200</td>
+        <td>2</td>
+        <td>100</td>
+      </tr>
+      <tr class="mark">
+        <td class="step">Ada's 100 expire</td>
+        <td>100</td>
+        <td>2</td>
+        <td>50</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="note">Bo still holds 100 points. Those 100 points now claim the whole pot, 2 USDC. Ada's deposit did not go back to the brand. It stayed for whoever is still alive.</p>
+  <p class="note">If Bo then spends all 100, the pot pays 2 USDC and both piles go to zero. If Bo expires too, and nobody is left, the 2 USDC goes back to the brand. That is the only time the brand keeps breakage.</p>
+
+  <h2>The 95-point case</h2>
+  <p>Same rule, smaller expiry. Ten awards have already happened: 1,000 points alive, 10 USDC in the pot. Then 50 points expire. That is 5% of the supply.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Step</th>
+        <th>Points alive</th>
+        <th>USDC in pot</th>
+        <th>Points per 1 USDC</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="step">After 10 awards</td>
+        <td>1,000</td>
+        <td>10</td>
+        <td>100</td>
+      </tr>
+      <tr class="mark">
+        <td class="step">50 points expire</td>
+        <td>950</td>
+        <td>10</td>
+        <td>95</td>
+      </tr>
+      <tr>
+        <td class="step">Someone spends 95</td>
+        <td>855</td>
+        <td>9</td>
+        <td>95</td>
+      </tr>
+      <tr>
+        <td class="step">Brand awards again</td>
+        <td>955</td>
+        <td>10</td>
+        <td>95.5</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="call">Right after the expiry, 95 points = 1 USDC. Spending them pays exactly 1 USDC, because 95 × 10 ÷ 950 = 1. The rate for everyone else stays 95.</div>
+  <p>The next award is still 100 points and 1 USDC. The rate moves from 95 to 95.5. It walks back toward 100 a little, because new points still arrive with the old deposit size. It does not snap back to 100. A big pot barely notices one award. A tiny pot notices it a lot. Ada and Bo were the tiny pot: one new award there would matter.</p>
+
+  <h2>On a bill</h2>
+  <p>A check is 20 USDC. The customer spends 95 points while the rate is still 95. The pot pays the brand 1 USDC. The amount due is 19 USDC. The customer pays 19 the way they already pay.</p>
+  <p>The demo can be a fake check on the brand screen. No card processor is required for the math to be true.</p>
+
+  <h2>Where the hook sits</h2>
+  <p>The hook is the contract that holds the pot and does the division. Award, expire, and spend are calls on that contract. Spend can be shaped like a Uniswap swap so the router has something to call. The swap amount does not go through the Uniswap curve. The hook takes the points, burns them, and sends USDC from the pot.</p>
+  <p>The stored Uniswap price will keep saying whatever you initialized. It will not show 95. The number that matters is the division above.</p>
+
+  <h2>Why the pool does not move this price</h2>
+  <p>A pool price comes from the tokens sitting in the pool. Points in a customer wallet are not sitting in the pool. Watch the same award and the same expiry, if the 1 USDC is dropped into a pool instead of the pot:</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Step</th>
+        <th>Customer points</th>
+        <th>USDC in the pool</th>
+        <th>Pool price</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="step">Award</td>
+        <td>+100</td>
+        <td>+1</td>
+        <td>unchanged</td>
+      </tr>
+      <tr>
+        <td class="step">Those points expire</td>
+        <td>−100</td>
+        <td>unchanged</td>
+        <td>unchanged</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>The extra USDC makes the bid deeper. Survivors still sell at the old price. They do not get 95.</p>
+
+  <h2>Burning expired points into the pool</h2>
+  <p>Sending the dead points into the pool, instead of destroying them, adds points and leaves the USDC. Suppose the pool already holds 1,000 points and 10 USDC, so its price is 100.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Step</th>
+        <th>Points in the pool</th>
+        <th>USDC in the pool</th>
+        <th>Points per 1 USDC</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="step">Before</td>
+        <td>1,000</td>
+        <td>10</td>
+        <td>100</td>
+      </tr>
+      <tr class="bad">
+        <td class="step">50 expired points pushed in</td>
+        <td>1,050</td>
+        <td>10</td>
+        <td>105</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="call wrong">105 points now buy 1 USDC. Holders are worse off. Destroying the expired points is what raises the value of the rest. Parking them in the pool does the reverse.</div>
+
+  <h2>When a pool is actually useful</h2>
+  <p>Only when a different person wants the points and will pay more than the pot.</p>
+  <ul>
+    <li>The pot will pay 1 USDC for 95 points.</li>
+    <li>Another customer offers 1.20 USDC for those same 95.</li>
+    <li>The holder sells on the pool and gets 1.20. The pot is untouched. The buyer now holds points that still expire.</li>
+  </ul>
+  <p>If the only buyer is the brand, at the pot's own rate, the pool pays the same USDC as spending against the pot. It is a second cash register for one payment.</p>
+  <p>Most brands will leave this off. Points stay inside the program, and the only way out to USDC is spending them on a bill. A brand that wants resale turns on a real pool, restricted to its customers, and the hook refuses any price worse than the live rate. That pool is optional. The pot is the product.</p>
+
+  <h2>Remember this</h2>
+  <div class="formula">
+    <div>Award: <span class="num">+100 points, +1 USDC</span>. Always.</div>
+    <div>Expire: <span class="num">−points, pot stays</span>. Survivors get a better rate.</div>
+    <div>Spend: <span class="num">USDC out = points × pot ÷ points alive</span>. Rate unchanged.</div>
+    <div>Pool: a resale booth. Off unless the brand wants one. Never the pot.</div>
+  </div>
+
+  <p class="footer">Worksheet only. Open this file in a browser. It does not change the contracts or the build plan.</p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ardorinator 3000 — x402 pivot</title>
+<style>
+  :root {
+    --bg: #10110f;
+    --paper: #1a1b17;
+    --paper-2: #23241f;
+    --line: #34362e;
+    --text: #f3f1e8;
+    --muted: #a7a89c;
+    --gold: #e4b15a;
+    --gold-dim: rgba(228, 177, 90, 0.14);
+    --green: #8fce7a;
+    --green-dim: rgba(143, 206, 122, 0.12);
+    --red: #e3847a;
+    --blue: #8eb6e0;
+    --blue-dim: rgba(142, 182, 224, 0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 56px 22px 88px; }
+  .kicker {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 10px;
+  }
+  h1 { font-size: 2.5rem; font-weight: 600; letter-spacing: -0.03em; margin: 0 0 12px; }
+  h2 {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.15rem;
+    font-weight: 650;
+    margin: 48px 0 12px;
+  }
+  h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  p { margin: 0 0 12px; color: var(--muted); }
+  strong { color: var(--text); font-weight: 650; }
+  a { color: var(--gold); }
+  code, .num {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.92em;
+  }
+  .lede { font-size: 1.18rem; color: var(--text); }
+  .rule, .call {
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin: 18px 0;
+    color: var(--text);
+  }
+  .rule { background: var(--gold-dim); border: 1px solid rgba(228, 177, 90, 0.35); }
+  .call { background: var(--paper); border: 1px solid var(--line); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+  .card {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card p:last-child { margin-bottom: 0; }
+  .tag {
+    display: inline-block;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .tag.core { background: var(--gold-dim); color: var(--gold); }
+  .tag.opt { background: var(--blue-dim); color: var(--blue); }
+  .tag.no { background: rgba(227, 132, 122, 0.14); color: var(--red); }
+  ol.flow { list-style: none; padding: 0; margin: 12px 0; counter-reset: step; }
+  ol.flow li {
+    counter-increment: step;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px 12px 58px;
+    margin: 8px 0;
+    position: relative;
+    color: var(--muted);
+  }
+  ol.flow li::before {
+    content: counter(step);
+    position: absolute;
+    left: 14px;
+    top: 12px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--paper-2);
+    color: var(--gold);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.92rem;
+  }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.mark td { background: var(--green-dim); color: var(--text); }
+  ul { margin: 8px 0 12px; padding-left: 18px; color: var(--muted); }
+  li { margin: 6px 0; }
+  .name {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: var(--paper-2);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: var(--text);
+    margin: 8px 0 12px;
+  }
+  .footer {
+    margin-top: 56px;
+    color: var(--muted);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.85rem;
+  }
+  @media (max-width: 700px) {
+    .grid { grid-template-columns: 1fr; }
+    h1 { font-size: 2rem; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="kicker">Ardorinator 3000</div>
+  <h1>x402 pivot</h1>
+  <p class="lede">Put any API behind a paid gate. Each call is USDC. A fixed slice of that USDC backs reward points the caller can spend on a later call. Agents do the rate math. Brands that need crypto hidden are a different product.</p>
+
+  <div class="rule">
+    The number to remember is still the one in <a href="token-math.html">token-math.html</a>. 100 points are minted per 1 USDC that actually enters the pot. The provider's fee never enters the pot. Expiry burns points and leaves the USDC, so the rate moves. Spending points pays the rate and leaves it where it is.
+  </div>
+
+  <h2>Shape</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="tag core">Module</div>
+      <h3>Toll-gate</h3>
+      <p>A proxy in front of an API the provider already has. Unknown callers get HTTP 402. A paid call is verified, settled, and forwarded upstream. The upstream API stays a normal API.</p>
+    </div>
+    <div class="card">
+      <div class="tag core">Module</div>
+      <h3>Reward points</h3>
+      <p>One pot per provider. Every gated endpoint can pour a rebate into that pot and mint points to the caller. A later call to any opted-in endpoint can be paid with those points.</p>
+    </div>
+    <div class="card">
+      <div class="tag opt">Optional</div>
+      <h3>Resale pool</h3>
+      <p>Agents selling points to other agents before expiry, at or above the pot rate. Off unless the provider turns it on. Not where the pot's USDC sits.</p>
+    </div>
+    <div class="card">
+      <div class="tag opt">Directory</div>
+      <h3>ENS names</h3>
+      <p>A phone book for endpoints. The name resolves to a URL and a few addresses. It does not set the price, and payment works without it.</p>
+    </div>
+  </div>
+
+  <h2>Toll-gate</h2>
+  <p>The provider registers an upstream URL and a price. Toll-gate is the host agents call. It does not rewrite the upstream service.</p>
+  <table>
+    <thead>
+      <tr><th>The provider sets</th><th>Example</th><th>What it does</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Upstream</td><td><code>https://api.acme.com/v1/weather</code></td><td>Where the real request goes after payment.</td></tr>
+      <tr><td>Price</td><td>1 USDC</td><td>What a call costs if the caller pays cash.</td></tr>
+      <tr><td>Rebate</td><td>10%</td><td>The slice of that price that must enter the pot.</td></tr>
+      <tr><td>Accept points</td><td>yes</td><td>This endpoint can be paid with the provider's points.</td></tr>
+      <tr><td>Slug</td><td><code>weather</code></td><td>Short label for the directory. Not the URL path.</td></tr>
+    </tbody>
+  </table>
+  <p>One provider, one pot. A cheap endpoint and an expensive one mint different amounts because they deposit different USDC, then the points are the same token. An agent can earn on <code>/weather</code> and spend on <code>/forecast</code>. An endpoint can opt out of points, or refuse to be paid with them. A separate pot per endpoint is a later switch, for a rate that should not mix with the rest of the API.</p>
+
+  <h2>One paid call</h2>
+  <ol class="flow">
+    <li>The agent requests the endpoint.</li>
+    <li>Toll-gate answers 402. The body lists two ways to pay: 1 USDC, or points equal to 1 USDC at the live rate.</li>
+    <li>The agent signs a USDC transfer. A facilitator settles it. Gas for that settlement is the facilitator's problem.</li>
+    <li>The USDC lands in a splitter, not in the provider's pocket directly. 0.90 stays with the provider. 0.10 is locked in the pot.</li>
+    <li>The pot mints points to the agent for the 0.10 only. At the opening peg that is 10 points, because 100 points back 1 USDC of pot.</li>
+    <li>Toll-gate forwards the original request upstream and returns the response.</li>
+  </ol>
+  <table>
+    <thead>
+      <tr><th></th><th class="num">USDC</th><th class="num">Points minted</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Call price</td><td class="num">1.00</td><td class="num"></td></tr>
+      <tr><td>Provider keeps</td><td class="num">0.90</td><td class="num">0</td></tr>
+      <tr class="mark"><td>Pot receives</td><td class="num">0.10</td><td class="num">10</td></tr>
+    </tbody>
+  </table>
+  <div class="call">Mint against the deposited slice, never against the sticker price. 100 points for a 1 USDC call, while only 0.10 entered the pot, is an unbacked claim. Agents will redeem first and empty it.</div>
+  <p>The splitter is the <code>payTo</code> address in the 402 response. The split happens because the money arrived there, not because the provider later remembers to fund a reward. A stock USDC facilitator only knows how to pay that address. It does not know about points.</p>
+
+  <h2>Paying with points</h2>
+  <p>The next call can skip USDC. Toll-gate reads the live rate, burns that many points from the caller, and forwards upstream. No facilitator, because Circle's USDC facilitator will not settle a custom points token.</p>
+  <p>Right after some other points have expired, the rate might be 95 points per 1 USDC. A 1 USDC endpoint then costs 95 points. The pot pays nobody new USDC on that call. The USDC is already in the pot from earlier rebates. Burning 95 points against a pot that is at 95-per-1 removes 1 USDC of claim. The provider still did the work. The rebate from this call is zero, because no new USDC arrived. Earn only happens on a cash payment.</p>
+  <p>The 402 response is the price that counts. It quotes the points cost at request time. The math underneath is the worksheet: USDC out of the claim equals <span class="num">points × pot ÷ points alive</span>.</p>
+
+  <h2>Expiry, aimed at agents</h2>
+  <p>Each mint is a lot with its own deadline. The provider picks the window. A demo window is short enough to watch. A production window is whatever the provider will actually honor.</p>
+  <p>Agents will not forget a balance. They will spend or sell before the deadline if holding looks worse than the current rate. The rate moves when some agent is late, offline, or wrong. Survivors' points claim the USDC those lots left behind. If a whole generation expires and nothing alive remains, the leftover USDC returns to the provider.</p>
+  <p>That is the opposite of a cafe stamp card. Do not sell it as one. The guest who needed crypto hidden is not the user of this loop.</p>
+
+  <h2>Resale</h2>
+  <p>A pool is for an agent who wants out early, selling to an agent who wants to hold. The price can sit above the pot rate. It should not sit below it, because spending points on an endpoint already pays the pot rate with no slippage. The provider leaves the pool off by default.</p>
+  <p>The pot's USDC stays in the pot. It is not the pool's liquidity. The provider's 0.90 fee is revenue, and it is not liquidity either.</p>
+
+  <h2>Accounts</h2>
+  <p>The caller is a Bloxchain account that can hold USDC and points. The provider's splitter and pot are owned by a Bloxchain account too. Routine payment is a one-signature action so a call does not wait out the time lock. Changing the rebate, the expiry window, or the upstream URL is a delayed action. Toll-gate does not invent its own account type.</p>
+
+  <h2>Does ENS make sense?</h2>
+  <p>Yes, as a directory. No, as part of the payment.</p>
+  <p>An agent that already has the URL does not need a name. The 402 response tells it the price, the asset, the chain, and the splitter. A name is how an agent finds the URL, and how it checks which pot and which splitter belong to that endpoint, before the first call.</p>
+  <div class="name">weather.x402.acme.eth</div>
+  <p><code>acme.eth</code> is the provider's own name. <code>x402</code> is a folder so paid endpoints do not collide with <code>app.acme.eth</code> or <code>www.acme.eth</code>. <code>weather</code> is a label the provider picked. It is not the raw path. A path like <code>/v1/reports/quarterly</code> is not a legal name label, so the real URL lives in a text record on the name.</p>
+  <table>
+    <thead>
+      <tr><th>On the name</th><th>Example</th><th>Trusted for payment?</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>URL</td><td><code>https://gate.acme.com/weather</code></td><td>Yes. This is where the agent calls.</td></tr>
+      <tr><td>Chain and USDC address</td><td>Base, USDC</td><td>Yes, until the 402 response disagrees. The response wins.</td></tr>
+      <tr><td>Splitter</td><td>the payTo contract</td><td>Yes, as a hint. The 402 payTo wins if they differ.</td></tr>
+      <tr><td>Points contract</td><td>the provider pot</td><td>Yes. Agents need this to read a balance before paying.</td></tr>
+      <tr><td>Price, rebate, live rate</td><td></td><td>No. Those change, and the 402 response plus the pot are the source.</td></tr>
+    </tbody>
+  </table>
+  <p>Do not mint a new on-chain name for every route. One wildcard on <code>x402.acme.eth</code> reads the toll-gate registry, so adding an endpoint in config is enough for <code>{slug}.x402.acme.eth</code> to resolve. A provider with no ENS name skips this entirely. The gate still works.</p>
+  <p>Milestone names, dictionaries, and the old khaaliNames stack do not belong here. Agents want a stable label the provider chose, not a generated one.</p>
+
+  <h2>What a demo shows</h2>
+  <ol class="flow">
+    <li>Register one public URL as a gated endpoint. Price 1 USDC, rebate 10%.</li>
+    <li>An agent pays USDC. The upstream response comes back. The agent holds 10 points. The provider's balance rose by 0.90, the pot by 0.10.</li>
+    <li>A second agent does the same. Some of the first agent's points expire. The rate moves.</li>
+    <li>The second agent calls again and pays in points. No new USDC. The burn matches the live rate.</li>
+    <li>A call with no payment stays a 402. A call that underpays is rejected.</li>
+  </ol>
+
+  <h2>Not this project</h2>
+  <ul>
+    <li>A cafe stamp card, a brand dashboard, or a guest who never sees a wallet.</li>
+    <li>Hedera, HTS, and a facilitator-settled custom points token.</li>
+    <li>Using the Uniswap curve as the pot, or pushing expired points into a pool.</li>
+    <li>ENS as the cash register, and khaaliNames as the identity system.</li>
+    <li>A card processor. The payment is the USDC transfer or the points burn.</li>
+  </ul>
+
+  <h2>Remember this</h2>
+  <div class="call">
+    Toll-gate turns an existing URL into a 402 endpoint. The settled USDC splits. The rebate backs points at 100 per 1 USDC deposited. Those points pay later calls on that provider. Expiry is an agent timing game. ENS, if present, is <span class="num">{slug}.x402.{provider}.eth</span> pointing at the URL and the contracts. The 402 response is the price.
+  </div>
+
+  <p class="footer">Project shape. Open beside <a href="token-math.html">token-math.html</a>. The brand-loyalty sprint in <a href="first-plan.md">first-plan.md</a> is the earlier cut.</p>
+
+</div>
+</body>
+</html>
