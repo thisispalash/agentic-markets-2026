@@ -49,7 +49,7 @@ contract Splitter {
         accounted[paymentId] = true;
         attributedRebate[paymentId] = rebate;
         feeBalance += fee;
-        if (rebate > 0) usdc.transfer(pot, rebate);
+        if (rebate > 0) usdc.transfer(_rebateTo(), rebate);
         emit Accounted(paymentId, payer, fee, rebate);
     }
 
@@ -61,6 +61,17 @@ contract Splitter {
         feeBalance -= amount;
         usdc.transfer(to, amount);
         emit FeeWithdrawn(to, amount);
+    }
+
+    /// @dev The pot's hook, read without importing Pot. Rebate USDC goes there once it is set,
+    /// so the same tokens are not also left inside the pot.
+    function _rebateTo() internal view returns (address) {
+        (bool ok, bytes memory data) = pot.staticcall(abi.encodeWithSignature("hook()"));
+        if (ok && data.length >= 32) {
+            address hook = abi.decode(data, (address));
+            if (hook != address(0)) return hook;
+        }
+        return pot;
     }
 
     function setClerk(address next) external {

@@ -88,8 +88,12 @@ contract Pot {
         if (splitter.attributedRebate(paymentId) != rebateUsdc) revert RebateNotAttributed(paymentId);
         uint256 pointsOut = rebateUsdc * pointsPerUsdc / 1_000_000;
         if (pointsOut == 0) revert ZeroAmount();
-        uint256 balance = usdc.balanceOf(address(this));
-        if (balance < usdcHeld + rebateUsdc) revert MintExceedsBacking(pointsOut, usdcHeld);
+        // usdcHeld is the liability, not the pot's token balance. Seeded rebate USDC
+        // sits on the hook, so the balance check applies only while no hook is set.
+        if (hook == address(0)) {
+            uint256 balance = usdc.balanceOf(address(this));
+            if (balance < usdcHeld + rebateUsdc) revert MintExceedsBacking(pointsOut, usdcHeld);
+        }
         uint256 heldAfter = usdcHeld + rebateUsdc;
         uint256 aliveAfter = pointsAlive + pointsOut;
         usdcHeld = heldAfter;
@@ -104,7 +108,11 @@ contract Pot {
     function burn(bytes32 paymentId, address payer, uint256 points) external {
         if (msg.sender != payer && msg.sender != clerk) revert NotClerk(msg.sender);
         if (burnedId[paymentId]) revert PaymentAlreadyBurned(paymentId);
-        if (points == 0 || pointsAlive == 0 || usdcHeld == 0) revert ZeroAmount();
+        _harvest(payer);
+        if (points == 0) revert ZeroAmount();
+        uint256 have = livePoints(payer);
+        if (have < points) revert InsufficientLivePoints(payer, have, points);
+        if (pointsAlive == 0 || usdcHeld == 0) revert ZeroAmount();
         uint256 liability = points * usdcHeld / pointsAlive;
         (uint256[] memory amounts, uint64[] memory expiries, uint256 count) = _take(payer, points);
         amounts;
@@ -117,27 +125,22 @@ contract Pot {
         emit Burned(paymentId, payer, points, liability);
     }
 
+    /// @notice Clears expired lots for payer. Same body as settleExpired, and it does not
+    /// refuse the pool manager. Those lots have to be able to expire or pointsAlive sticks.
+    function harvest(address payer) external {
+        _harvest(payer);
+    }
+
     function settleExpired(address payer) external {
         address inventory = pointsToken.poolManager();
         if (inventory != address(0) && payer == inventory) revert PoolInventory(payer);
-        Lot[] storage list = lots[payer];
-        uint256 cleared;
-        uint256 n = list.length;
-        for (uint256 i = 0; i < n; i++) {
-            if (list[i].remaining > 0 && list[i].expiresAt <= block.timestamp) {
-                cleared += list[i].remaining;
-                list[i].remaining = 0;
-            }
-        }
-        if (cleared == 0) return;
-        pointsAlive -= cleared;
-        pointsToken.burn(payer, cleared * 1e18);
-        emit Expired(payer, cleared);
+        _harvest(payer);
     }
 
     function sweep() external {
         if (pointsAlive != 0) revert SweepWhilePointsAlive(pointsAlive);
-        uint256 amount = usdcHeld;
+        // Seeded rebate USDC is in the pool, not here. Move only tokens the pot holds.
+        uint256 amount = usdc.balanceOf(address(this));
         usdcHeld = 0;
         if (amount > 0) usdc.transfer(provider, amount);
         emit Swept(provider, amount);
@@ -165,6 +168,7 @@ contract Pot {
         if (msg.sender != hook || hook == address(0)) revert NotHook(msg.sender);
         if (!pointsToken.resaleOpen()) revert NotHook(msg.sender);
         if (from == address(0) || to == address(0) || from == to || points == 0) revert ZeroAmount();
+        _harvest(from);
         (uint256[] memory amounts, uint64[] memory expiries, uint256 count) = _take(from, points);
         for (uint256 i = 0; i < count; i++) {
             lots[to].push(Lot({remaining: amounts[i], expiresAt: expiries[i]}));
@@ -201,6 +205,27 @@ contract Pot {
             count++;
             left -= chunk;
         }
+    }
+
+    function _harvest(address payer) internal {
+        Lot[] storage list = lots[payer];
+        uint256 cleared;
+        uint256 n = list.length;
+        for (uint256 i = 0; i < n; i++) {
+            if (list[i].remaining > 0 && list[i].expiresAt <= block.timestamp) {
+                cleared += list[i].remaining;
+                list[i].remaining = 0;
+            }
+        }
+        if (cleared == 0) return;
+        pointsAlive -= cleared;
+        // Burning the pool manager's token balance would break the pool, because that
+        // balance is the position. Drop the lots and leave the tokens only in that case.
+        // Every other payer burns tokens and lots together.
+        if (payer != pointsToken.poolManager()) {
+            pointsToken.burn(payer, cleared * 1e18);
+        }
+        emit Expired(payer, cleared);
     }
 
     function _ceil(uint256 n, uint256 d) internal pure returns (uint256) {

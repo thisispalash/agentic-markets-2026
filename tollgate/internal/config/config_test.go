@@ -93,7 +93,7 @@ func TestWeatherMintLine(t *testing.T) {
 	if err := f.WriteCheck(&buf); err != nil {
 		t.Fatal(err)
 	}
-	if buf.String() != "GET /weather  price=1000000  rebate=100000  mint=10\n" {
+	if buf.String() != "expiry_seconds=604800 pool_open=false\nGET /weather  price=1000000  rebate_bps=1000  rebate=100000  mint=10\n" {
 		t.Fatalf("check output %q", buf.String())
 	}
 }
@@ -242,10 +242,13 @@ func TestExampleConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := buf.String()
-	if !strings.Contains(text, "GET /weather  price=1000000  rebate=100000  mint=10\n") {
+	if !strings.Contains(text, "expiry_seconds=604800 pool_open=false\n") {
 		t.Fatalf("%s", text)
 	}
-	if !strings.Contains(text, "GET /items/{id}  price=1000000  rebate=0  mint=0\n") {
+	if !strings.Contains(text, "GET /weather  price=1000000  rebate_bps=1000  rebate=100000  mint=10\n") {
+		t.Fatalf("%s", text)
+	}
+	if !strings.Contains(text, "GET /items/{id}  price=1000000  rebate_bps=0  rebate=0  mint=0\n") {
 		t.Fatalf("%s", text)
 	}
 	if strings.Contains(text, "/health") {

@@ -48,7 +48,7 @@ contract RewardHookTest is Test {
         stranger = new PoolActor(manager);
 
         usdc = new TestUSDC();
-        points = new PointsToken(address(provider));
+        points = new PointsToken(address(provider), "Reward Points", "RPTS");
         splitter = new Splitter(usdc, address(provider), address(this));
         pot = new Pot(usdc, points, splitter, address(provider), address(this), 100, 7 days);
         splitter.setPot(address(pot));
@@ -110,6 +110,15 @@ contract RewardHookTest is Test {
         assertFalse(Floor.tooCheap(points0, cheap, per));
 
         provider.initialize(key, initSqrt);
+        provider.setPointsToken(address(points));
+        customer.setPointsToken(address(points));
+        stranger.setPointsToken(address(points));
+        vm.prank(address(provider));
+        points.approve(address(hook), type(uint256).max);
+        vm.prank(address(customer));
+        points.approve(address(hook), type(uint256).max);
+        vm.prank(address(stranger));
+        points.approve(address(hook), type(uint256).max);
         potUsdc = usdc.balanceOf(address(pot));
     }
 
@@ -155,27 +164,74 @@ contract RewardHookTest is Test {
         assertEq(pot.pointsAlive(), 200);
     }
 
-    /// The prescribed 20-spacing range does not produce a points delta divisible by 1e18.
-    /// whole 20, 50, and 80 are short of the target by 446723, 290650, and 134577 wei.
+    /// A 20-point target is short by wei. The add still lands. Lots move by raw/1e18.
+    /// The leftover wei stays in the pool and has no lot.
     function test_prescribedLiquidityIsFractional() public {
         uint256 potBefore = usdc.balanceOf(address(pot));
         uint256 provLive = pot.livePoints(address(provider));
-        for (uint256 whole = 20; whole <= 80; whole++) {
-            (uint128 liq, uint256 raw) = _quoted(whole * 1e18);
-            assertGt(raw, 0);
-            assertLt(raw, whole * 1e18);
-            assertTrue(raw % 1e18 != 0);
-            if (whole == 20 || whole == 50 || whole == 80) {
-                _expectHook(
-                    IHooks.afterAddLiquidity.selector, abi.encodeWithSelector(RewardHook.FractionalPoints.selector, raw)
-                );
-                provider.modify(key, _liq(int256(uint256(liq))));
-            }
-        }
-        assertEq(pot.livePoints(address(provider)), provLive);
-        assertEq(pot.livePoints(address(manager)), 0);
+        (uint128 liq, uint256 raw) = _quoted(20e18);
+        assertGt(raw, 0);
+        assertLt(raw, 20e18);
+        assertTrue(raw % 1e18 != 0);
+        usdc.mint(address(provider), 100_000_000);
+        provider.modify(key, _liq(int256(uint256(liq))));
+        uint256 whole = raw / 1e18;
+        assertEq(pot.livePoints(address(provider)), provLive - whole);
+        assertEq(pot.livePoints(address(manager)), whole);
+        assertEq(points.balanceOf(address(manager)), raw);
         assertEq(usdc.balanceOf(address(pot)), potBefore);
         assertEq(pot.usdcHeld(), 4_000_000);
+    }
+
+    function test_seedFundsThePoolAndLeavesDust() public {
+        vm.prank(address(provider));
+        hook.setClerk(address(this));
+        uint256 potBefore = usdc.balanceOf(address(pot));
+        uint256 managerBefore = usdc.balanceOf(address(manager));
+        usdc.mint(address(this), 1_000_000);
+        usdc.approve(address(hook), 1_000_000);
+        hook.seed(1_000_000);
+        assertEq(usdc.balanceOf(address(pot)), potBefore);
+        assertGt(usdc.balanceOf(address(manager)), managerBefore);
+        uint256 stuck = usdc.balanceOf(address(hook));
+        usdc.mint(address(this), 1);
+        usdc.approve(address(hook), 1);
+        hook.seed(1);
+        assertGe(usdc.balanceOf(address(hook)), stuck);
+        assertEq(usdc.balanceOf(address(pot)), potBefore);
+    }
+
+    function test_closedClerkSwapsAndOpenLetsTheCustomer() public {
+        usdc.mint(address(provider), 100_000_000);
+        (uint128 liq,) = _quoted(20e18);
+        provider.modify(key, _liq(int256(uint256(liq))));
+
+        PoolActor toll = new PoolActor(manager);
+        toll.setPointsToken(address(points));
+        vm.prank(address(toll));
+        points.approve(address(hook), type(uint256).max);
+        vm.prank(address(provider));
+        hook.setClerk(address(toll));
+        _pay(address(toll), bytes32("toll"), 1_000_000, 1_000_000);
+
+        _expectHook(
+            IHooks.beforeSwap.selector,
+            abi.encodeWithSelector(RewardHook.SwapperNotCustomer.selector, address(customer))
+        );
+        customer.swap(key, _sell(1e18));
+
+        // The pool starts one tick above the floor. Buy points first so a one-point
+        // sale still ends above the floor.
+        usdc.mint(address(toll), 10_000_000);
+        toll.swap(key, _buy(1_000_000));
+        toll.swap(key, _sell(1e18));
+        assertEq(pot.livePoints(address(manager)) > 0, true);
+
+        vm.prank(address(provider));
+        hook.setPoolOpen(true);
+        uint256 before = points.balanceOf(address(customer));
+        customer.swap(key, _sell(1e18));
+        assertLt(points.balanceOf(address(customer)), before);
     }
 
     function _quoted(uint256 target) internal view returns (uint128 liq, uint256 raw) {
@@ -193,6 +249,14 @@ contract RewardHookTest is Test {
     function _liq(int256 delta) internal view returns (IPoolManager.ModifyLiquidityParams memory) {
         return IPoolManager.ModifyLiquidityParams({
             tickLower: tickLower, tickUpper: tickUpper, liquidityDelta: delta, salt: bytes32(0)
+        });
+    }
+
+    function _buy(uint256 raw) internal view returns (IPoolManager.SwapParams memory) {
+        return IPoolManager.SwapParams({
+            zeroForOne: !points0,
+            amountSpecified: -int256(raw),
+            sqrtPriceLimitX96: points0 ? TickMath.MAX_SQRT_PRICE - 1 : TickMath.MIN_SQRT_PRICE + 1
         });
     }
 

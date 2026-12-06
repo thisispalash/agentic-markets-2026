@@ -8,13 +8,22 @@ import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {Currency, CurrencyLibrary} from "@uniswap/v4-core/src/types/Currency.sol";
 import {IERC20} from "forge-std/interfaces/IERC20.sol";
 
+interface IPointsPull {
+    function pullToManager(address from, uint256 amount) external;
+}
+
 contract PoolActor is IUnlockCallback {
     using CurrencyLibrary for Currency;
 
     IPoolManager public immutable manager;
+    address public pointsToken;
 
     constructor(IPoolManager manager_) {
         manager = manager_;
+    }
+
+    function setPointsToken(address token) external {
+        pointsToken = token;
     }
 
     function swap(PoolKey calldata key, IPoolManager.SwapParams calldata params) external returns (BalanceDelta delta) {
@@ -52,14 +61,22 @@ contract PoolActor is IUnlockCallback {
     }
 
     function _settle(PoolKey memory key, BalanceDelta delta) internal {
-        _one(key.currency0, delta.amount0());
-        _one(key.currency1, delta.amount1());
+        _one(key, key.currency0, delta.amount0());
+        _one(key, key.currency1, delta.amount1());
     }
 
-    function _one(Currency currency, int128 amount) internal {
+    function _one(PoolKey memory key, Currency currency, int128 amount) internal {
         if (amount < 0) {
             manager.sync(currency);
-            IERC20(Currency.unwrap(currency)).transfer(address(manager), uint256(uint128(-amount)));
+            address token = Currency.unwrap(currency);
+            uint256 owed = uint256(uint128(-amount));
+            if (token == pointsToken) {
+                // The points token rejects a holder's own push into the manager.
+                // The hook pulls, so the token sees the hook as msg.sender.
+                IPointsPull(address(key.hooks)).pullToManager(address(this), owed);
+            } else {
+                IERC20(token).transfer(address(manager), owed);
+            }
             manager.settle();
         } else if (amount > 0) {
             manager.take(currency, address(this), uint256(uint128(amount)));

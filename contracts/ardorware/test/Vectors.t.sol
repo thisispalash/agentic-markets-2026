@@ -18,7 +18,7 @@ contract VectorsTest is Test {
 
     function setUp() public {
         usdc = new TestUSDC();
-        points = new PointsToken(provider);
+        points = new PointsToken(provider, "Reward Points", "RPTS");
         splitter = new Splitter(usdc, provider, clerk);
         pot = new Pot(usdc, points, splitter, provider, clerk, 100, 7 days);
         splitter.setPot(address(pot));
@@ -298,15 +298,84 @@ contract VectorsTest is Test {
         pot.settleExpired(address(0xF00));
     }
 
-    function test_resaleLetsPoolManagerSendPointsBack() public {
+    function test_holderCannotPushIntoThePool() public {
         address inventory = address(0xF00);
         vm.prank(provider);
         points.setResale(true, address(0xBEEF), inventory);
         _pay(address(this), bytes32("lp"), 100_000, 100_000);
+        vm.expectRevert();
         points.transfer(inventory, 10e18);
+        points.approve(inventory, type(uint256).max);
+        vm.prank(inventory);
+        points.transferFrom(address(this), inventory, 10e18);
+        assertEq(points.balanceOf(inventory), 10e18);
         vm.prank(inventory);
         points.transfer(address(0xA11CE), 1e18);
         assertEq(points.balanceOf(address(0xA11CE)), 1e18);
+    }
+
+    function test_burnHarvestsExpiredBeforePricing() public {
+        vm.prank(provider);
+        pot.setExpirySeconds(30 days);
+        _pay(address(0xB0B2), bytes32("other"), 1_000_000, 1_000_000); // 100 points stay
+        vm.prank(provider);
+        pot.setExpirySeconds(1);
+        _pay(address(0xA11CE), bytes32("short"), 1_000_000, 1_000_000); // 100 points expire
+        vm.prank(provider);
+        pot.setExpirySeconds(30 days);
+        _pay(address(0xA11CE), bytes32("long"), 1_000_000, 1_000_000); // 100 points live
+        vm.warp(block.timestamp + 2);
+        vm.prank(address(0xA11CE));
+        vm.expectRevert();
+        pot.burn(bytes32("too-much"), address(0xA11CE), 101);
+        vm.prank(address(0xA11CE));
+        pot.burn(bytes32("spend"), address(0xA11CE), 100);
+        assertEq(pot.livePoints(address(0xA11CE)), 0);
+        assertEq(pot.pointsAlive(), 100);
+        assertEq(pot.usdcHeld(), 1_500_000);
+        assertEq(pot.quote(1_000_000), 67);
+        assertEq(points.balanceOf(address(0xA11CE)), 0);
+    }
+
+    function test_harvestPoolManagerLeavesTokens() public {
+        address inventory = address(0xF00D);
+        vm.prank(provider);
+        pot.setHook(address(this));
+        vm.prank(provider);
+        points.setResale(true, address(this), inventory);
+        vm.prank(provider);
+        pot.setExpirySeconds(1);
+        _pay(inventory, bytes32("inv"), 100_000, 100_000);
+        vm.warp(block.timestamp + 2);
+        uint256 bal = points.balanceOf(inventory);
+        pot.harvest(inventory);
+        assertEq(pot.pointsAlive(), 0);
+        assertEq(pot.livePoints(inventory), 0);
+        assertEq(points.balanceOf(inventory), bal);
+        vm.expectRevert();
+        pot.settleExpired(inventory);
+    }
+
+    function test_rebateUsdcGoesToTheHookAndSweepLeavesIt() public {
+        vm.prank(provider);
+        pot.setHook(address(0xBEEF));
+        vm.prank(provider);
+        pot.setExpirySeconds(1);
+        usdc.mint(address(splitter), 1_000_000);
+        vm.prank(clerk);
+        splitter.account(bytes32("hooked"), address(0xA11CE), 1_000_000, 0, 1_000_000);
+        assertEq(usdc.balanceOf(address(0xBEEF)), 1_000_000);
+        assertEq(usdc.balanceOf(address(pot)), 0);
+        vm.prank(clerk);
+        pot.mint(bytes32("hooked"), address(0xA11CE), 1_000_000);
+        assertEq(pot.usdcHeld(), 1_000_000);
+        assertEq(usdc.balanceOf(address(pot)), 0);
+        vm.warp(block.timestamp + 2);
+        pot.settleExpired(address(0xA11CE));
+        pot.sweep();
+        assertEq(usdc.balanceOf(provider), 0);
+        assertEq(usdc.balanceOf(address(0xBEEF)), 1_000_000);
+        assertEq(pot.usdcHeld(), 0);
     }
 
     function test_pegChangeDoesNotRewriteLots() public {
