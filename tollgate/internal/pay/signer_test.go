@@ -20,14 +20,14 @@ func TestDialSignerRejectsKey(t *testing.T) {
 }
 
 func TestInProcessFacilitatorListsExact(t *testing.T) {
-	s := NewSDK("eip155:84532", "0x036CbD53842c5426634e7929541eC2318f3dCF7e", stubSigner{})
+	s := NewSDK("eip155:11155111", "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", stubSigner{})
 	if err := s.init(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestSettleNeedsKey(t *testing.T) {
-	s := NewSDK("eip155:84532", "0x036CbD53842c5426634e7929541eC2318f3dCF7e", nil)
+	s := NewSDK("eip155:11155111", "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", nil)
 	err := s.init(context.Background())
 	if err == nil || err.Error() != "TOLLGATE_RPC and TOLLGATE_FACILITATOR_KEY are required to settle" {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func (stubSigner) GetBalance(context.Context, string, string) (*big.Int, error) 
 }
 
 func (stubSigner) GetChainID(context.Context) (*big.Int, error) {
-	return big.NewInt(84532), nil
+	return big.NewInt(11155111), nil
 }
 
 func (stubSigner) GetCode(context.Context, string) ([]byte, error) {

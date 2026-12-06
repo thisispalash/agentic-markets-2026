@@ -26,8 +26,8 @@ const (
 	vectorTx    = "0x2222222222222222222222222222222222222222222222222222222222222222"
 	vectorPayID = "0xf4f69ba108f6504dc58f181a5b843d353a4b9b2ec8149a50e0822656df2c3a8c"
 	payTo       = "0x0000000000000000000000000000000000000001"
-	asset       = "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
-	network     = "eip155:84532"
+	asset       = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
+	network     = "eip155:11155111"
 
 	demoSpec = `
 openapi: 3.0.3
@@ -154,7 +154,7 @@ func load(t *testing.T, pot, opsYAML string) *config.File {
 	}
 	raw := []byte(`
 provider: acme
-network: eip155:84532
+network: eip155:11155111
 asset: "` + asset + `"
 pay_to: "` + payTo + `"
 pot: "` + pot + `"

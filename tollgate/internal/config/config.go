@@ -19,12 +19,13 @@ import (
 
 const (
 	DefaultProvider = "acme"
-	DefaultNetwork  = "eip155:84532"
-	DefaultAsset    = "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
-	DefaultPayTo    = "0x0000000000000000000000000000000000000001"
-	DefaultPot      = "0x0000000000000000000000000000000000000000"
-	DefaultPoints   = 100
-	DefaultExpiry   = "7d"
+	// Ethereum Sepolia. DefaultAsset is Circle USDC on that chain.
+	DefaultNetwork = "eip155:11155111"
+	DefaultAsset   = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
+	DefaultPayTo   = "0x0000000000000000000000000000000000000001"
+	DefaultPot     = "0x0000000000000000000000000000000000000000"
+	DefaultPoints  = 100
+	DefaultExpiry  = "7d"
 )
 
 var (

@@ -14,10 +14,24 @@ import (
 	evmfac "github.com/x402-foundation/x402/go/v2/mechanisms/evm/exact/facilitator"
 	evm "github.com/x402-foundation/x402/go/v2/mechanisms/evm/exact/server"
 	"github.com/x402-foundation/x402/go/v2/types"
+
+	"tollgate/internal/config"
 )
 
 // PaymentHeader is the header the installed x402 server reads.
 const PaymentHeader = "PAYMENT-SIGNATURE"
+
+func init() {
+	// The SDK has no built-in asset for Ethereum Sepolia. Circle USDC signs
+	// EIP-712 with this name and version. A wrong domain makes every payment fail.
+	evmsigner.DefaultAssets[config.DefaultNetwork] = []evmsigner.DefaultAssetInfo{{
+		Asset:    config.DefaultAsset,
+		Name:     "USDC",
+		Version:  "2",
+		Decimals: 6,
+		Symbol:   "USDC",
+	}}
+}
 
 // PricedOp is one concrete request the settler should charge.
 type PricedOp struct {

@@ -30,6 +30,8 @@ With no arguments, tollgate prints this help and exits 0.
 
 Any other `pot` is chain mode. `quote`, `account`, `mint`, and burn checks use the Ethereum RPC. USDC settlement uses the same RPC in either mode, once the facilitator key is set.
 
+`tollgate init` and the weather example use Ethereum Sepolia (`eip155:11155111`) and Circle USDC `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`. That token's EIP-712 domain is name `USDC`, version `2`.
+
 A 1 USDC price with a 10% rebate mints 10 points, while paying that call with points on an empty pot costs 100 points.
 
 ## Environment
