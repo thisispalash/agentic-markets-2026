@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ethereum/go-ethereum"
@@ -33,7 +32,6 @@ type Client struct {
 	splitter common.Address
 	pot      common.Address
 	chainID  *big.Int
-	mu       sync.Mutex
 }
 
 // Dial connects to rpc and loads the clerk key. The key is not logged.
@@ -81,8 +79,6 @@ func (c *Client) Quote(ctx context.Context, usdcValue *big.Int) (*big.Int, error
 // AccountAndMint sends splitter.account and then pot.mint. A receipt status of 0
 // is an error. A failed mint does not unwind account.
 func (c *Client) AccountAndMint(ctx context.Context, paymentID [32]byte, payer common.Address, usdc, fee, rebate *big.Int) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	accountData, err := parsedABI.Pack("account", paymentID, payer, usdc, fee, rebate)
 	if err != nil {
 		return err
@@ -131,24 +127,36 @@ func (c *Client) VerifyBurn(ctx context.Context, txHash string) (paymentID [32]b
 }
 
 func (c *Client) send(ctx context.Context, to common.Address, data []byte) error {
-	nonce, err := c.eth.PendingNonceAt(ctx, c.from)
+	hash, err := c.submit(ctx, to, data)
 	if err != nil {
 		return err
 	}
+	return c.wait(ctx, hash)
+}
+
+func (c *Client) submit(ctx context.Context, to common.Address, data []byte) (common.Hash, error) {
+	nonce, done, err := AssignNonce(ctx, c.from, func(ctx context.Context) (uint64, error) {
+		return c.eth.PendingNonceAt(ctx, c.from)
+	})
+	if err != nil {
+		return common.Hash{}, err
+	}
+	sent := false
+	defer func() { done(sent) }()
 	gas, err := c.eth.EstimateGas(ctx, ethereum.CallMsg{From: c.from, To: &to, Data: data})
 	if err != nil {
-		return err
+		return common.Hash{}, err
 	}
 	gas = gas * 12 / 10
 	head, err := c.eth.HeaderByNumber(ctx, nil)
 	if err != nil {
-		return err
+		return common.Hash{}, err
 	}
 	var tx *types.Transaction
 	if head.BaseFee != nil {
 		tip, err := c.eth.SuggestGasTipCap(ctx)
 		if err != nil {
-			return err
+			return common.Hash{}, err
 		}
 		feeCap := new(big.Int).Add(new(big.Int).Mul(head.BaseFee, big.NewInt(2)), tip)
 		tx = types.NewTx(&types.DynamicFeeTx{
@@ -164,7 +172,7 @@ func (c *Client) send(ctx context.Context, to common.Address, data []byte) error
 	} else {
 		price, err := c.eth.SuggestGasPrice(ctx)
 		if err != nil {
-			return err
+			return common.Hash{}, err
 		}
 		tx = types.NewTx(&types.LegacyTx{
 			Nonce:    nonce,
@@ -177,12 +185,13 @@ func (c *Client) send(ctx context.Context, to common.Address, data []byte) error
 	}
 	signed, err := types.SignTx(tx, types.LatestSignerForChainID(c.chainID), c.key)
 	if err != nil {
-		return err
+		return common.Hash{}, err
 	}
 	if err := c.eth.SendTransaction(ctx, signed); err != nil {
-		return err
+		return common.Hash{}, err
 	}
-	return c.wait(ctx, signed.Hash())
+	sent = true
+	return signed.Hash(), nil
 }
 
 func (c *Client) wait(ctx context.Context, hash common.Hash) error {
