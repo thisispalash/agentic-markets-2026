@@ -8,7 +8,7 @@ import (
 )
 
 func TestChallengeOffline(t *testing.T) {
-	s := NewSDK("http://127.0.0.1:1", "eip155:84532", "0x036CbD53842c5426634e7929541eC2318f3dCF7e")
+	s := NewSDK("eip155:84532", "0x036CbD53842c5426634e7929541eC2318f3dCF7e", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	body, err := s.Challenge(ctx, PricedOp{

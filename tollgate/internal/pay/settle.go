@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 
 	x402 "github.com/x402-foundation/x402/go/v2"
-	x402http "github.com/x402-foundation/x402/go/v2/http"
+	evmsigner "github.com/x402-foundation/x402/go/v2/mechanisms/evm"
+	evmfac "github.com/x402-foundation/x402/go/v2/mechanisms/evm/exact/facilitator"
 	evm "github.com/x402-foundation/x402/go/v2/mechanisms/evm/exact/server"
 	"github.com/x402-foundation/x402/go/v2/types"
 )
@@ -42,17 +44,18 @@ type resourceServer interface {
 	SettlePayment(ctx context.Context, payload types.PaymentPayload, requirements types.PaymentRequirements, overrides *x402.SettlementOverrides) (*x402.SettleResponse, error)
 }
 
-// SDK is the production settler. Challenge does not dial the facilitator.
-// Settle dials it on first use.
+// SDK is the production settler. Challenge does not touch the chain.
+// Settle verifies and submits the USDC transfer in this process on first use.
 type SDK struct {
-	srv   resourceServer
-	mu    sync.Mutex
-	ready bool
+	srv       resourceServer
+	mu        sync.Mutex
+	ready     bool
+	canSettle bool
 }
 
-// NewSDK wires the facilitator client and the exact EVM scheme for network.
-func NewSDK(facilitatorURL, network, asset string) *SDK {
-	facilitator := x402http.NewHTTPFacilitatorClient(&x402http.FacilitatorConfig{URL: facilitatorURL})
+// NewSDK wires an in-process facilitator for network.
+// A nil signer still builds 402 challenges. Settle then reports that the key is missing.
+func NewSDK(network, asset string, signer evmsigner.FacilitatorEvmSigner) *SDK {
 	scheme := evm.NewExactEvmScheme()
 	if asset != "" {
 		scheme.RegisterMoneyParser(func(amount string, _ x402.Network) (*x402.AssetAmount, error) {
@@ -63,11 +66,32 @@ func NewSDK(facilitatorURL, network, asset string) *SDK {
 			return &x402.AssetAmount{Amount: tokenAmount, Asset: asset}, nil
 		})
 	}
-	srv := x402.Newx402ResourceServer(
-		x402.WithFacilitatorClient(facilitator),
+	opts := []x402.ResourceServerOption{
 		x402.WithSchemeServer(x402.Network(network), scheme),
-	)
-	return &SDK{srv: srv}
+	}
+	if signer != nil {
+		fac := x402.Newx402Facilitator()
+		fac.Register([]x402.Network{x402.Network(network)}, evmfac.NewExactEvmScheme(signer, nil))
+		opts = append(opts, x402.WithFacilitatorClient(&localFacilitator{core: fac}))
+	}
+	return &SDK{srv: x402.Newx402ResourceServer(opts...), canSettle: signer != nil}
+}
+
+// localFacilitator is the resource server's client. Calls stay in process.
+type localFacilitator struct {
+	core *x402.X402Facilitator
+}
+
+func (l *localFacilitator) Verify(ctx context.Context, payloadBytes, requirementsBytes []byte) (*x402.VerifyResponse, error) {
+	return l.core.Verify(ctx, payloadBytes, requirementsBytes)
+}
+
+func (l *localFacilitator) Settle(ctx context.Context, payloadBytes, requirementsBytes []byte) (*x402.SettleResponse, error) {
+	return l.core.Settle(ctx, payloadBytes, requirementsBytes)
+}
+
+func (l *localFacilitator) GetSupported(context.Context) (x402.SupportedResponse, error) {
+	return l.core.GetSupported(), nil
 }
 
 // Challenge returns the SDK payment-required JSON for this operation.
@@ -132,6 +156,9 @@ func (s *SDK) init(ctx context.Context) error {
 	defer s.mu.Unlock()
 	if s.ready {
 		return nil
+	}
+	if !s.canSettle {
+		return errors.New("TOLLGATE_RPC and TOLLGATE_FACILITATOR_KEY are required to settle")
 	}
 	if err := s.srv.Initialize(ctx); err != nil {
 		return err

@@ -142,27 +142,46 @@ func cmdServe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	var ch chain.Chain
-	if !file.Example() {
-		key := os.Getenv("TOLLGATE_CLERK_KEY")
-		rpc := os.Getenv("TOLLGATE_RPC")
-		if key == "" || rpc == "" {
-			fmt.Fprintln(stderr, "TOLLGATE_CLERK_KEY and TOLLGATE_RPC are required when pot is set")
+	rpc := os.Getenv("TOLLGATE_RPC")
+	facKey := os.Getenv("TOLLGATE_FACILITATOR_KEY")
+	clerkKey := os.Getenv("TOLLGATE_CLERK_KEY")
+	if !file.Example() && (rpc == "" || facKey == "" || clerkKey == "") {
+		fmt.Fprintln(stderr, "TOLLGATE_RPC, TOLLGATE_FACILITATOR_KEY, and TOLLGATE_CLERK_KEY are required when pot is set")
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var signer *pay.Signer
+	if rpc != "" && facKey != "" {
+		signer, err = pay.DialSigner(ctx, rpc, facKey)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
 			return 1
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		client, err := chain.Dial(ctx, rpc, key, common.HexToAddress(file.PayTo), common.HexToAddress(file.Pot), file.ChainID)
+		if signer.ChainID().Cmp(file.ChainID) != 0 {
+			fmt.Fprintln(stderr, "TOLLGATE_RPC chain id does not match network")
+			return 1
+		}
+	} else {
+		fmt.Fprintln(stderr, "USDC settlement is off until TOLLGATE_RPC and TOLLGATE_FACILITATOR_KEY are set")
+	}
+	var ch chain.Chain
+	if !file.Example() {
+		client, err := chain.Dial(ctx, rpc, clerkKey, common.HexToAddress(file.PayTo), common.HexToAddress(file.Pot), file.ChainID)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
 		ch = client
 	}
+	var settler pay.Settler = pay.NewSDK(file.Network, file.Asset, nil)
+	if signer != nil {
+		settler = pay.NewSDK(file.Network, file.Asset, signer)
+	}
 	h := proxy.New(proxy.Options{
 		Operations: file.Operations,
 		Upstream:   upstream,
-		Settler:    pay.NewSDK(file.Facilitator, file.Network, file.Asset),
+		Settler:    settler,
 		Chain:      ch,
 		Burns:      ch,
 		Example:    file.Example(),
