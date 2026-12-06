@@ -25,6 +25,7 @@ const helpText = `tollgate proxies an HTTP API and charges USDC or points per op
 Usage:
   tollgate init --spec openapi.yaml [--out tollgate.yaml]
   tollgate check --spec openapi.yaml --config tollgate.yaml
+  tollgate deploy --spec openapi.yaml [--config tollgate.yaml]
   tollgate serve --spec openapi.yaml --config tollgate.yaml --upstream http://127.0.0.1:8080 [--listen 127.0.0.1:4020]
 `
 
@@ -39,6 +40,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return cmdInit(args[1:], stdout, stderr)
 	case "check":
 		return cmdCheck(args[1:], stdout, stderr)
+	case "deploy":
+		return cmdDeploy(args[1:], stdout, stderr)
 	case "serve":
 		return cmdServe(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
@@ -167,10 +170,32 @@ func cmdServe(args []string, stdout, stderr io.Writer) int {
 	}
 	var ch chain.Chain
 	if !file.Example() {
-		client, err := chain.Dial(ctx, rpc, clerkKey, common.HexToAddress(file.PayTo), common.HexToAddress(file.Pot), file.ChainID)
+		client, err := chain.Dial(ctx, rpc, clerkKey, common.HexToAddress(file.PayTo), common.HexToAddress(file.Pot), common.HexToAddress(file.Hook), file.ChainID)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
+		}
+		onChain, err := client.ExpirySeconds(ctx)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if onChain != uint64(file.ExpirySeconds) {
+			fmt.Fprintf(stderr, "expiry_seconds pot=%d config=%d\n", onChain, file.ExpirySeconds)
+			return 1
+		}
+		if common.HexToAddress(file.Hook) != (common.Address{}) {
+			open, err := client.PoolOpen(ctx)
+			if err != nil {
+				fmt.Fprintln(stderr, err)
+				return 1
+			}
+			if open != file.PoolOpen {
+				if err := client.SetPoolOpen(ctx, file.PoolOpen); err != nil {
+					fmt.Fprintln(stderr, err)
+					return 1
+				}
+			}
 		}
 		ch = client
 	}

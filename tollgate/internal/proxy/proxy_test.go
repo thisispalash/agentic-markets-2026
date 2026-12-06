@@ -1,10 +1,12 @@
 package proxy_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -87,10 +89,12 @@ type fakePay struct {
 	err        error
 	challenges int
 	settles    int
+	price      string
 }
 
-func (f *fakePay) Challenge(context.Context, pay.PricedOp) ([]byte, error) {
+func (f *fakePay) Challenge(_ context.Context, op pay.PricedOp) ([]byte, error) {
 	f.challenges++
+	f.price = op.Price
 	return []byte(`{"accepts":[{"scheme":"exact","payTo":"` + payTo + `","network":"` + network + `"}]}`), nil
 }
 
@@ -111,9 +115,14 @@ func (f fatalChain) AccountAndMint(context.Context, [32]byte, common.Address, *b
 	return nil
 }
 
-func (f fatalChain) VerifyBurn(context.Context, string) ([32]byte, *big.Int, bool, error) {
+func (f fatalChain) VerifyBurn(context.Context, string) ([32]byte, *big.Int, *big.Int, bool, error) {
 	f.t.Fatal("VerifyBurn called")
-	return [32]byte{}, nil, false, nil
+	return [32]byte{}, nil, nil, false, nil
+}
+
+func (f fatalChain) AllowAndSeed(context.Context, common.Address, *big.Int) error {
+	f.t.Fatal("AllowAndSeed called")
+	return nil
 }
 
 type acct struct {
@@ -123,11 +132,14 @@ type acct struct {
 }
 
 type recChain struct {
-	quote   *big.Int
-	mintErr error
-	calls   []acct
-	burnID  [32]byte
-	burnPt  *big.Int
+	quote    *big.Int
+	mintErr  error
+	seedErr  error
+	calls    []acct
+	seeds    int
+	burnID   [32]byte
+	burnPt   *big.Int
+	burnUSDC *big.Int
 }
 
 func (c *recChain) Quote(context.Context, *big.Int) (*big.Int, error) {
@@ -142,8 +154,21 @@ func (c *recChain) AccountAndMint(_ context.Context, id [32]byte, payer common.A
 	return c.mintErr
 }
 
-func (c *recChain) VerifyBurn(context.Context, string) ([32]byte, *big.Int, bool, error) {
-	return c.burnID, new(big.Int).Set(c.burnPt), true, nil
+func (c *recChain) VerifyBurn(context.Context, string) ([32]byte, *big.Int, *big.Int, bool, error) {
+	pt := c.burnPt
+	if pt == nil {
+		pt = big.NewInt(0)
+	}
+	usdc := c.burnUSDC
+	if usdc == nil {
+		usdc = big.NewInt(0)
+	}
+	return c.burnID, new(big.Int).Set(pt), new(big.Int).Set(usdc), true, nil
+}
+
+func (c *recChain) AllowAndSeed(context.Context, common.Address, *big.Int) error {
+	c.seeds++
+	return c.seedErr
 }
 
 func load(t *testing.T, pot, opsYAML string) *config.File {
@@ -323,14 +348,14 @@ func TestPointsBurnOnce(t *testing.T) {
 	copy(burns.burnID[:], raw)
 	tx := "0x" + strings.Repeat("ab", 32)
 
-	burns.burnPt = big.NewInt(99)
+	burns.burnUSDC = big.NewInt(999_999)
 	before := up.n
 	rec = do(h, http.MethodGet, "/weather", map[string]string{"X-Tollgate-Points": tx})
 	if rec.Code != 402 || up.n != before || settler.settles != 0 {
 		t.Fatalf("short burn %d hits %d settles %d", rec.Code, up.n, settler.settles)
 	}
 
-	burns.burnPt = big.NewInt(100)
+	burns.burnUSDC = big.NewInt(1_000_000)
 	rec = do(h, http.MethodGet, "/weather", map[string]string{"X-Tollgate-Points": tx})
 	if rec.Code != 200 || settler.settles != 0 {
 		t.Fatalf("burn %d settles %d %s", rec.Code, settler.settles, rec.Body.String())
@@ -398,6 +423,99 @@ func TestChainMode(t *testing.T) {
 	}
 	if len(ch.calls) != 2 {
 		t.Fatalf("mint attempts %d", len(ch.calls))
+	}
+}
+
+func TestPartialPointsThenCashRebate(t *testing.T) {
+	srv, up := newUpstream(t)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := `
+  "GET /weather":
+    price: "10"
+    rebate_bps: 1000
+    accept_points: true
+  "GET /health":
+    price: "0"
+  "GET /items/{item_id}":
+    price: "0"
+`
+	file := load(t, "0x0000000000000000000000000000000000000002", ops)
+	settler := &fakePay{payer: vectorPayer, tx: vectorTx, ok: true}
+	ch := &recChain{quote: big.NewInt(1000), burnUSDC: big.NewInt(1_000_000)}
+	h := handler(t, file, u, settler, ch, ch)
+
+	rec := do(h, http.MethodGet, "/weather", nil)
+	if rec.Code != 402 {
+		t.Fatal(rec.Body.String())
+	}
+	raw, err := hex.DecodeString(strings.TrimPrefix(toll(t, rec.Body.Bytes())["paymentId"].(string), "0x"))
+	if err != nil || len(raw) != 32 {
+		t.Fatal(err)
+	}
+	copy(ch.burnID[:], raw)
+	tx := "0x" + strings.Repeat("cd", 32)
+
+	rec = do(h, http.MethodGet, "/weather", map[string]string{"X-Tollgate-Points": tx})
+	if rec.Code != 402 || settler.price != "$9" || up.n != 0 || len(ch.calls) != 0 {
+		t.Fatalf("partial %d price %s hits %d calls %d body %s", rec.Code, settler.price, up.n, len(ch.calls), rec.Body.String())
+	}
+	body := toll(t, rec.Body.Bytes())
+	if body["acceptPoints"] != false || body["scheme"] != nil {
+		t.Fatalf("points leg %#v", body)
+	}
+
+	rec = do(h, http.MethodGet, "/weather", map[string]string{
+		"X-Tollgate-Points": tx,
+		pay.PaymentHeader:   "payload",
+	})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "foggy") {
+		t.Fatalf("settled %d %s", rec.Code, rec.Body.String())
+	}
+	if len(ch.calls) != 1 {
+		t.Fatalf("calls %d", len(ch.calls))
+	}
+	call := ch.calls[0]
+	if call.usdc.Cmp(big.NewInt(9_000_000)) != 0 || call.fee.Cmp(big.NewInt(8_100_000)) != 0 || call.reb.Cmp(big.NewInt(900_000)) != 0 {
+		t.Fatalf("usdc %s fee %s rebate %s", call.usdc, call.fee, call.reb)
+	}
+	if ch.seeds != 1 {
+		t.Fatalf("seeds %d", ch.seeds)
+	}
+
+	ch.burnUSDC = big.NewInt(10_000_000)
+	rec = do(h, http.MethodGet, "/weather", nil)
+	raw, _ = hex.DecodeString(strings.TrimPrefix(toll(t, rec.Body.Bytes())["paymentId"].(string), "0x"))
+	copy(ch.burnID[:], raw)
+	before := len(ch.calls)
+	rec = do(h, http.MethodGet, "/weather", map[string]string{"X-Tollgate-Points": tx})
+	if rec.Code != 200 || len(ch.calls) != before {
+		t.Fatalf("full points %d calls %d", rec.Code, len(ch.calls))
+	}
+}
+
+func TestSeedFailureStillProxies(t *testing.T) {
+	srv, _ := newUpstream(t)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := load(t, "0x0000000000000000000000000000000000000002", pricedOps)
+	settler := &fakePay{payer: vectorPayer, tx: vectorTx, ok: true}
+	ch := &recChain{quote: big.NewInt(1), seedErr: errMint}
+	h := handler(t, file, u, settler, ch, ch)
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+	rec := do(h, http.MethodGet, "/weather", map[string]string{pay.PaymentHeader: "payload"})
+	if rec.Code != 200 || !strings.Contains(buf.String(), "seed-failed") {
+		t.Fatalf("code %d log %q", rec.Code, buf.String())
+	}
+	if len(ch.calls) != 1 {
+		t.Fatalf("mint calls %d", len(ch.calls))
 	}
 }
 

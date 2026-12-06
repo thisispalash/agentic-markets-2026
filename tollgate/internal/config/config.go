@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"fmt"
 	"io"
 	"math/big"
@@ -24,8 +25,12 @@ const (
 	DefaultAsset   = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
 	DefaultPayTo   = "0x0000000000000000000000000000000000000001"
 	DefaultPot     = "0x0000000000000000000000000000000000000000"
+	DefaultHook    = "0x0000000000000000000000000000000000000000"
 	DefaultPoints  = 100
 	DefaultExpiry  = "7d"
+	DefaultExpiryS = 604800
+	DefaultName    = "Reward Points"
+	DefaultSymbol  = "RPTS"
 )
 
 var (
@@ -64,8 +69,15 @@ type File struct {
 	Asset         string
 	PayTo         string
 	Pot           string
+	Hook          string
+	Pool          string
 	PointsPerUsdc int64
 	Expiry        time.Duration
+	ExpirySeconds int64
+	TokenName     string
+	TokenSymbol   string
+	PoolOpen      bool
+	RebateBps     int
 	Operations    []Operation
 }
 
@@ -90,8 +102,15 @@ func Load(ops []spec.Operation, raw []byte) (*File, error) {
 		Asset:         doc.asset,
 		PayTo:         doc.payTo,
 		Pot:           doc.pot,
+		Hook:          doc.hook,
+		Pool:          doc.pool,
 		PointsPerUsdc: doc.points,
 		Expiry:        doc.expiry,
+		ExpirySeconds: doc.expirySeconds,
+		TokenName:     doc.tokenName,
+		TokenSymbol:   doc.tokenSymbol,
+		PoolOpen:      doc.poolOpen,
+		RebateBps:     doc.rebate,
 	}
 	if err := f.validateTop(); err != nil {
 		return nil, err
@@ -108,6 +127,9 @@ func Load(ops []spec.Operation, raw []byte) (*File, error) {
 		}
 		if sp.ExtRebate != nil {
 			rebateBps = *sp.ExtRebate
+		}
+		if doc.hasRebate {
+			rebateBps = doc.rebate
 		}
 		if sp.ExtPoints != nil {
 			accept = *sp.ExtPoints
@@ -167,11 +189,14 @@ func Load(ops []spec.Operation, raw []byte) (*File, error) {
 
 // WriteCheck prints one line per operation whose atomic price is above zero.
 func (f *File) WriteCheck(w io.Writer) error {
+	if _, err := fmt.Fprintf(w, "expiry_seconds=%d pool_open=%t\n", f.ExpirySeconds, f.PoolOpen); err != nil {
+		return err
+	}
 	for _, op := range f.Operations {
 		if op.Atomic.Sign() == 0 {
 			continue
 		}
-		if _, err := fmt.Fprintf(w, "%s %s  price=%s  rebate=%s  mint=%s\n", op.Method, op.Path, op.Atomic, op.Rebate, op.Mint); err != nil {
+		if _, err := fmt.Fprintf(w, "%s %s  price=%s  rebate_bps=%d  rebate=%s  mint=%s\n", op.Method, op.Path, op.Atomic, op.RebateBps, op.Rebate, op.Mint); err != nil {
 			return err
 		}
 	}
@@ -200,6 +225,12 @@ func InitYAML(ops []spec.Operation) ([]byte, error) {
 		"pot", strNode(DefaultPot),
 		"points_per_usdc", intNode(DefaultPoints),
 		"expiry", strNode(DefaultExpiry),
+		"expiry_seconds", intNode(DefaultExpiryS),
+		"token_name", strNode(DefaultName),
+		"token_symbol", strNode(DefaultSymbol),
+		"pool_open", boolNode(false),
+		"rebate_bps", intNode(0),
+		"hook", strNode(DefaultHook),
 		"operations", opsNode,
 	)
 	doc := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}
@@ -247,6 +278,14 @@ func (f *File) validateTop() error {
 	if f.Pot, err = parseAddr("pot", f.Pot); err != nil {
 		return err
 	}
+	if f.Hook, err = parseAddr("hook", f.Hook); err != nil {
+		return err
+	}
+	if f.Pool != "" {
+		if _, err = parseHex("pool", f.Pool, 20, 32); err != nil {
+			return err
+		}
+	}
 	if f.PointsPerUsdc <= 0 {
 		return fmt.Errorf("points_per_usdc must be a positive integer")
 	}
@@ -260,15 +299,118 @@ func parseAddr(name, s string) (string, error) {
 	return s, nil
 }
 
+func parseHex(name, s string, sizes ...int) (string, error) {
+	raw, ok := strings.CutPrefix(s, "0x")
+	if !ok || len(raw) == 0 || len(raw)%2 != 0 {
+		return "", fmt.Errorf("%s must be 0x hex", name)
+	}
+	if _, err := hex.DecodeString(raw); err != nil {
+		return "", fmt.Errorf("%s must be 0x hex", name)
+	}
+	for _, n := range sizes {
+		if len(raw) == n*2 {
+			return s, nil
+		}
+	}
+	return "", fmt.Errorf("%s has a bad length", name)
+}
+
+// DeployFill is what tollgate deploy writes into an existing config.
+// A nil pointer leaves that key untouched. Addresses are always written.
+type DeployFill struct {
+	Asset         string
+	PayTo         string
+	Pot           string
+	Hook          string
+	Pool          string
+	TokenName     *string
+	TokenSymbol   *string
+	ExpirySeconds *int64
+	RebateBps     *int
+	PoolOpen      *bool
+}
+
+// FillDeploy writes addresses and any non-nil choices. Operation prices and
+// per-endpoint rebate_bps are not touched.
+func FillDeploy(raw []byte, fill DeployFill) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("config: document must be a mapping")
+	}
+	root := doc.Content[0]
+	put(root, "asset", strNode(fill.Asset))
+	put(root, "pay_to", strNode(fill.PayTo))
+	put(root, "pot", strNode(fill.Pot))
+	put(root, "hook", strNode(fill.Hook))
+	put(root, "pool", strNode(fill.Pool))
+	if fill.TokenName != nil {
+		put(root, "token_name", strNode(*fill.TokenName))
+	}
+	if fill.TokenSymbol != nil {
+		put(root, "token_symbol", strNode(*fill.TokenSymbol))
+	}
+	if fill.ExpirySeconds != nil {
+		put(root, "expiry_seconds", intNode(int(*fill.ExpirySeconds)))
+	}
+	if fill.RebateBps != nil {
+		put(root, "rebate_bps", intNode(*fill.RebateBps))
+	}
+	if fill.PoolOpen != nil {
+		put(root, "pool_open", boolNode(*fill.PoolOpen))
+	}
+	return yaml.Marshal(&doc)
+}
+
+// HasKey reports whether the top-level yaml mapping contains key.
+func HasKey(raw []byte, key string) (bool, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return false, err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return false, fmt.Errorf("config: document must be a mapping")
+	}
+	root := doc.Content[0]
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func put(root *yaml.Node, key string, val *yaml.Node) {
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			root.Content[i+1] = val
+			return
+		}
+	}
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, val)
+}
+
 type parsed struct {
-	provider string
-	network  string
-	asset    string
-	payTo    string
-	pot      string
-	points   int64
-	expiry   time.Duration
-	ops      *yaml.Node
+	provider      string
+	network       string
+	asset         string
+	payTo         string
+	pot           string
+	hook          string
+	pool          string
+	points        int64
+	expiry        time.Duration
+	expirySeconds int64
+	hasExpiry     bool
+	hasExpirySecs bool
+	tokenName     string
+	tokenSymbol   string
+	poolOpen      bool
+	rebate        int
+	hasRebate     bool
+	ops           *yaml.Node
 }
 
 type rawOp struct {
@@ -312,6 +454,10 @@ func parseYAML(raw []byte) (*parsed, error) {
 			p.payTo = v.Value
 		case "pot":
 			p.pot = v.Value
+		case "hook":
+			p.hook = v.Value
+		case "pool":
+			p.pool = v.Value
 		case "points_per_usdc":
 			n, err := strconv.ParseInt(v.Value, 10, 64)
 			if err != nil {
@@ -323,17 +469,59 @@ func parseYAML(raw []byte) (*parsed, error) {
 			if err != nil {
 				return nil, err
 			}
+			p.hasExpiry = true
 			p.expiry = d
+		case "expiry_seconds":
+			n, err := strconv.ParseInt(v.Value, 10, 64)
+			if err != nil || n <= 0 {
+				return nil, fmt.Errorf("expiry_seconds must be a positive integer")
+			}
+			p.hasExpirySecs = true
+			p.expirySeconds = n
+		case "token_name":
+			p.tokenName = v.Value
+		case "token_symbol":
+			p.tokenSymbol = v.Value
+		case "pool_open":
+			b, err := strconv.ParseBool(v.Value)
+			if err != nil {
+				return nil, fmt.Errorf("pool_open: %w", err)
+			}
+			p.poolOpen = b
+		case "rebate_bps":
+			n, err := strconv.Atoi(v.Value)
+			if err != nil || n < 0 || n > 10_000 {
+				return nil, fmt.Errorf("rebate_bps must be an integer from 0 to 10000")
+			}
+			p.hasRebate = true
+			p.rebate = n
 		case "operations":
 			p.ops = v
 		default:
 			return nil, fmt.Errorf("config: unknown field %s", k)
 		}
 	}
-	for _, req := range []string{"provider", "network", "asset", "pay_to", "pot", "points_per_usdc", "expiry", "operations"} {
+	for _, req := range []string{"provider", "network", "asset", "pay_to", "pot", "points_per_usdc", "operations"} {
 		if !seen[req] {
 			return nil, fmt.Errorf("config: missing %s", req)
 		}
+	}
+	if !p.hasExpiry && !p.hasExpirySecs {
+		return nil, fmt.Errorf("config: missing expiry")
+	}
+	if p.hasExpirySecs {
+		p.expiry = time.Duration(p.expirySeconds) * time.Second
+	} else {
+		p.expirySeconds = int64(p.expiry / time.Second)
+	}
+	if p.tokenName == "" {
+		p.tokenName = DefaultName
+	}
+	if p.tokenSymbol == "" {
+		p.tokenSymbol = DefaultSymbol
+	}
+	if p.hook == "" {
+		p.hook = zeroAddr
 	}
 	return p, nil
 }

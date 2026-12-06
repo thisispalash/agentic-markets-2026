@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math/big"
 	"net/http"
@@ -122,30 +123,48 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.proxy.ServeHTTP(w, r)
 		return
 	}
+	cash := new(big.Int).Set(op.Atomic)
+	var burnID [32]byte
+	haveBurn := false
 	if op.AcceptPoints && strings.TrimSpace(r.Header.Get("X-Tollgate-Points")) != "" {
-		if err := h.takePoints(r, op); err != nil {
+		id, liability, err := h.readBurn(r)
+		if err != nil {
 			h.log(method, path, label, "reject")
-			h.write402(w, r, op)
+			h.write402(w, r, op, op.Atomic, true)
 			return
 		}
-		h.log(method, path, label, "points")
-		strip(r)
-		h.proxy.ServeHTTP(w, r)
-		return
+		haveBurn = true
+		burnID = id
+		if liability.Cmp(op.Atomic) >= 0 {
+			if err := h.quotes.Take(burnID, h.now()); err != nil {
+				h.log(method, path, label, "reject")
+				h.write402(w, r, op, op.Atomic, true)
+				return
+			}
+			h.log(method, path, label, "points")
+			strip(r)
+			h.proxy.ServeHTTP(w, r)
+			return
+		}
+		cash = new(big.Int).Sub(op.Atomic, liability)
 	}
 	if strings.TrimSpace(r.Header.Get(pay.PaymentHeader)) != "" {
-		payer, txHash, settled, err := h.settler.Settle(r.Context(), r, h.priced(r, op))
+		payer, txHash, settled, err := h.settler.Settle(r.Context(), r, h.pricedAmount(r, op, cash))
 		if err != nil || !settled {
 			h.log(method, path, label, "reject")
-			h.write402(w, r, op)
+			h.write402(w, r, op, cash, !haveBurn)
 			return
 		}
 		if !h.example {
-			if err := h.account(r.Context(), op, payer, txHash); err != nil {
+			if err := h.account(r.Context(), op, payer, txHash, cash); err != nil {
 				h.log(method, path, label, "reject")
-				h.write402(w, r, op)
+				h.write402(w, r, op, cash, !haveBurn)
 				return
 			}
+		}
+		if haveBurn {
+			// Mint already succeeded. A repeated take must not turn the response into a 402.
+			_ = h.quotes.Take(burnID, h.now())
 		}
 		h.log(method, path, label, "settled")
 		strip(r)
@@ -153,31 +172,35 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.log(method, path, label, "unpaid")
-	h.write402(w, r, op)
+	h.write402(w, r, op, cash, !haveBurn)
 }
 
-func (h *Handler) takePoints(r *http.Request, op config.Operation) error {
+func (h *Handler) readBurn(r *http.Request) ([32]byte, *big.Int, error) {
+	var id [32]byte
 	header := r.Header.Get("X-Tollgate-Points")
 	if _, err := decode32(header); err != nil {
-		return err
+		return id, nil, err
 	}
 	if h.burns == nil {
-		return errors.New("no burn checker")
+		return id, nil, errors.New("no burn checker")
 	}
-	id, got, ok, err := h.burns.VerifyBurn(r.Context(), header)
+	gotID, _, liability, ok, err := h.burns.VerifyBurn(r.Context(), header)
 	if err != nil {
-		return err
+		return id, nil, err
 	}
 	if !ok {
-		return errors.New("burn was not verified")
+		return id, nil, errors.New("burn was not verified")
 	}
-	if err := h.quotes.Consume(id, got, h.now()); err != nil {
-		return err
+	if err := h.quotes.Known(gotID, h.now()); err != nil {
+		return id, nil, err
 	}
-	return nil
+	if liability == nil {
+		liability = big.NewInt(0)
+	}
+	return gotID, liability, nil
 }
 
-func (h *Handler) account(ctx context.Context, op config.Operation, payer, txHash string) error {
+func (h *Handler) account(ctx context.Context, op config.Operation, payer, txHash string, cash *big.Int) error {
 	if h.chain == nil {
 		return errors.New("no chain")
 	}
@@ -189,17 +212,29 @@ func (h *Handler) account(ctx context.Context, op config.Operation, payer, txHas
 	}
 	var id [32]byte
 	copy(id[:], sum.Bytes())
-	return h.chain.AccountAndMint(ctx, id, addr, op.Atomic, op.Fee, op.Rebate)
+	fee, rebate := rate.Split(cash, int64(op.RebateBps))
+	if err := h.chain.AccountAndMint(ctx, id, addr, cash, fee, rebate); err != nil {
+		return err
+	}
+	if rebate.Sign() > 0 {
+		if err := h.chain.AllowAndSeed(ctx, addr, rebate); err != nil {
+			log.Printf("seed-failed")
+		}
+	}
+	return nil
 }
 
-func (h *Handler) write402(w http.ResponseWriter, r *http.Request, op config.Operation) {
+func (h *Handler) write402(w http.ResponseWriter, r *http.Request, op config.Operation, cash *big.Int, offerPoints bool) {
 	ctx := r.Context()
-	sdkBody, err := h.settler.Challenge(ctx, h.priced(r, op))
+	sdkBody, err := h.settler.Challenge(ctx, h.pricedAmount(r, op, cash))
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 		return
 	}
-	toll, err := h.tollgate(ctx, op)
+	toll := any(map[string]any{"acceptPoints": false})
+	if offerPoints {
+		toll, err = h.tollgate(ctx, op)
+	}
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 		return
@@ -248,6 +283,33 @@ func (h *Handler) quotePoints(ctx context.Context, usdc *big.Int) (*big.Int, err
 		return nil, errors.New("no chain")
 	}
 	return h.chain.Quote(ctx, usdc)
+}
+
+func (h *Handler) pricedAmount(r *http.Request, op config.Operation, atomic *big.Int) pay.PricedOp {
+	p := h.priced(r, op)
+	p.Price = "$" + formatUSDC(atomic)
+	return p
+}
+
+func formatUSDC(atomic *big.Int) string {
+	if atomic == nil {
+		return "0"
+	}
+	sign := ""
+	v := new(big.Int).Set(atomic)
+	if v.Sign() < 0 {
+		sign = "-"
+		v.Abs(v)
+	}
+	unit := big.NewInt(1_000_000)
+	whole := new(big.Int).Quo(v, unit)
+	frac := new(big.Int).Mod(v, unit)
+	if frac.Sign() == 0 {
+		return sign + whole.String()
+	}
+	fracText := fmt.Sprintf("%06d", frac.Int64())
+	fracText = strings.TrimRight(fracText, "0")
+	return sign + whole.String() + "." + fracText
 }
 
 func (h *Handler) priced(r *http.Request, op config.Operation) pay.PricedOp {

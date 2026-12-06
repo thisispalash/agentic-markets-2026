@@ -36,4 +36,13 @@ func TestABIPacks(t *testing.T) {
 	if _, err := parsedABI.Pack("mint", id, common.Address{2}, big.NewInt(5)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := parsedABI.Pack("harvest", common.Address{2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsedABI.Pack("setCustomer", common.Address{2}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsedABI.Pack("seed", big.NewInt(5)); err != nil {
+		t.Fatal(err)
+	}
 }

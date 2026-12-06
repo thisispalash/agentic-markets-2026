@@ -26,6 +26,25 @@ const abiJSON = `[
   {"type":"function","name":"quote","stateMutability":"view","inputs":[
     {"name":"usdcValue","type":"uint256"}
   ],"outputs":[{"name":"points","type":"uint256"}]},
+  {"type":"function","name":"harvest","stateMutability":"nonpayable","inputs":[
+    {"name":"payer","type":"address"}
+  ],"outputs":[]},
+  {"type":"function","name":"setCustomer","stateMutability":"nonpayable","inputs":[
+    {"name":"who","type":"address"},
+    {"name":"allowed","type":"bool"}
+  ],"outputs":[]},
+  {"type":"function","name":"seed","stateMutability":"nonpayable","inputs":[
+    {"name":"usdcAmount","type":"uint256"}
+  ],"outputs":[]},
+  {"type":"function","name":"setPoolOpen","stateMutability":"nonpayable","inputs":[
+    {"name":"open","type":"bool"}
+  ],"outputs":[]},
+  {"type":"function","name":"poolOpen","stateMutability":"view","inputs":[],"outputs":[
+    {"name":"","type":"bool"}
+  ]},
+  {"type":"function","name":"expirySeconds","stateMutability":"view","inputs":[],"outputs":[
+    {"name":"","type":"uint64"}
+  ]},
   {"type":"event","name":"Burned","inputs":[
     {"name":"paymentId","type":"bytes32","indexed":true},
     {"name":"payer","type":"address","indexed":true},

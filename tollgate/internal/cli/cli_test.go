@@ -2,11 +2,15 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ethereum/go-ethereum/common"
+
+	"tollgate/internal/chain"
 	"tollgate/internal/config"
 	"tollgate/internal/spec"
 )
@@ -69,7 +73,7 @@ func TestInitRoundTrip(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := Run([]string{"check", "--spec", specPath, "--config", outPath}, &stdout, &stderr); code != 0 || stdout.Len() != 0 {
+	if code := Run([]string{"check", "--spec", specPath, "--config", outPath}, &stdout, &stderr); code != 0 || stdout.String() != "expiry_seconds=604800 pool_open=false\n" {
 		t.Fatalf("check %d %q %q", code, stdout.String(), stderr.String())
 	}
 	before := append([]byte(nil), body...)
@@ -119,7 +123,7 @@ operations:
 	if code := Run([]string{"check", "--spec", specPath, "--config", cfgPath}, &stdout, &stderr); code != 0 {
 		t.Fatal(stderr.String())
 	}
-	if stdout.String() != "GET /weather  price=1000000  rebate=100000  mint=10\n" {
+	if stdout.String() != "expiry_seconds=604800 pool_open=false\nGET /weather  price=1000000  rebate_bps=1000  rebate=100000  mint=10\n" {
 		t.Fatalf("%q", stdout.String())
 	}
 
@@ -141,6 +145,83 @@ operations:
 	stderr.Reset()
 	if code := Run([]string{"check", "--spec", specPath, "--config", cfgPath}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "POST /missing") {
 		t.Fatalf("missing code %d %s", code, stderr.String())
+	}
+}
+
+type fakeDeployer struct{}
+
+func (fakeDeployer) Deploy(context.Context, chain.DeployRequest) (chain.DeployResult, error) {
+	return chain.DeployResult{
+		Asset: common.HexToAddress("0x00000000000000000000000000000000000000a1"),
+		PayTo: common.HexToAddress("0x00000000000000000000000000000000000000a2"),
+		Pot:   common.HexToAddress("0x00000000000000000000000000000000000000a3"),
+		Hook:  common.HexToAddress("0x00000000000000000000000000000000000000a4"),
+		Pool:  common.HexToHash("0x00000000000000000000000000000000000000000000000000000000000000a5"),
+	}, nil
+}
+
+func TestDeployKeepsWeatherPrice(t *testing.T) {
+	dir := t.TempDir()
+	specPath := filepath.Join(dir, "openapi.yaml")
+	cfgPath := filepath.Join(dir, "tollgate.yaml")
+	if err := os.WriteFile(specPath, []byte(demoSpec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `
+provider: acme
+network: eip155:11155111
+asset: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
+pay_to: "0x0000000000000000000000000000000000000001"
+pot: "0x0000000000000000000000000000000000000000"
+points_per_usdc: 100
+expiry: 7d
+operations:
+  "GET /weather":
+    price: "1"
+    rebate_bps: 500
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	orig := newDeployer
+	t.Cleanup(func() { newDeployer = orig })
+	newDeployer = func(context.Context, string, string) (poolDeployer, error) {
+		return fakeDeployer{}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	args := []string{
+		"deploy", "--spec", specPath, "--config", cfgPath,
+		"--rpc", "http://127.0.0.1:8545", "--private-key", "11",
+		"--token-symbol", "RPTS", "--expiry-seconds", "604800",
+		"--rebate-bps", "1000", "--pool-open", "no",
+	}
+	if code := Run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("deploy %d %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "pot 0x00000000000000000000000000000000000000A3") && !strings.Contains(strings.ToLower(stdout.String()), "pot 0x00000000000000000000000000000000000000a3") {
+		t.Fatalf("stdout %s", stdout.String())
+	}
+	ops, err := spec.Parse([]byte(demoSpec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Load(ops, body)
+	if err != nil {
+		t.Fatalf("load %v\n%s", err, body)
+	}
+	if file.Pot == "0x0000000000000000000000000000000000000000" || file.Hook == "0x0000000000000000000000000000000000000000" || file.Pool == "" {
+		t.Fatalf("addresses pot %s hook %s pool %s", file.Pot, file.Hook, file.Pool)
+	}
+	for _, op := range file.Operations {
+		if op.Path == "/weather" {
+			if op.Price != "1" || op.RebateBps != 500 {
+				t.Fatalf("weather overwritten %+v", op)
+			}
+		}
 	}
 }
 

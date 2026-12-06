@@ -44,6 +44,41 @@ func (s *Store) Issue(points *big.Int, now time.Time) (string, error) {
 	return "0x" + hex.EncodeToString(id[:]), nil
 }
 
+// Known reports whether id is an unused, unexpired quote.
+func (s *Store) Known(id [32]byte, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.known(id, now)
+}
+
+// Take marks id used. A miss, an expiry, or a second take is an error.
+func (s *Store) Take(id [32]byte, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.known(id, now); err != nil {
+		return err
+	}
+	e := s.m[id]
+	e.used = true
+	s.m[id] = e
+	return nil
+}
+
+func (s *Store) known(id [32]byte, now time.Time) error {
+	e, ok := s.m[id]
+	if !ok {
+		return errors.New("unknown payment id")
+	}
+	if !now.Before(e.exp) {
+		delete(s.m, id)
+		return errors.New("payment id expired")
+	}
+	if e.used {
+		return errors.New("payment id already used")
+	}
+	return nil
+}
+
 // Consume marks id used when got is at least the quoted points.
 // A miss, an expiry, a short burn, or a second consume leaves the entry unused
 // except expiry, which drops it.
