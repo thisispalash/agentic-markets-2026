@@ -4,6 +4,7 @@ pragma solidity 0.8.26;
 import {Test} from "forge-std/Test.sol";
 import {TestUSDC} from "../src/TestUSDC.sol";
 import {Splitter} from "../src/Splitter.sol";
+import {PointsToken} from "../src/PointsToken.sol";
 
 contract VectorsTest is Test {
     TestUSDC internal usdc;
@@ -11,9 +12,11 @@ contract VectorsTest is Test {
     address internal provider = address(0xB0B);
     address internal clerk = address(0xC1E4);
     Splitter internal splitter;
+    PointsToken internal points;
 
     function setUp() public {
         usdc = new TestUSDC();
+        points = new PointsToken(provider);
         splitter = new Splitter(usdc, provider, clerk);
         splitter.setPot(address(0xB07));
     }
@@ -58,6 +61,21 @@ contract VectorsTest is Test {
         vm.prank(clerk);
         vm.expectRevert();
         splitter.account(bytes32("pay-1"), address(0xA11CE), 1_000_000, 1, 1);
+    }
+
+    function test_holderTransferRevertsBeforeResale() public {
+        points.setPot(address(this));
+        points.mint(address(0xA11CE), 10e18);
+        vm.prank(address(0xA11CE));
+        vm.expectRevert();
+        points.transfer(address(0xB0B), 1e18);
+    }
+
+    function test_onlyPotMints() public {
+        points.setPot(address(this));
+        vm.prank(address(0xA11CE));
+        vm.expectRevert();
+        points.mint(address(0xA11CE), 1);
     }
 
     function test_secondAccountReverts() public {
