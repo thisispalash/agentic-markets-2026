@@ -27,6 +27,7 @@ Usage:
   tollgate check --spec openapi.yaml --config tollgate.yaml
   tollgate deploy --spec openapi.yaml [--config tollgate.yaml]
   tollgate pay URL
+  tollgate balance --config tollgate.yaml
   tollgate serve --spec openapi.yaml --config tollgate.yaml --upstream http://127.0.0.1:8080 [--listen 127.0.0.1:4020]
 `
 
@@ -48,6 +49,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return cmdServe(args[1:], stdout, stderr)
 	case "pay":
 		return cmdPay(args[1:], stdout, stderr)
+	case "balance":
+		return cmdBalance(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, helpText)
 		return 0

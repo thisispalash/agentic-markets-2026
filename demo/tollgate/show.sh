@@ -88,4 +88,9 @@ print("acceptPoints", toll.get("acceptPoints"))
 print("poem lines in this body:", "lines" in body)
 PY
 echo
-echo "  back to the deck."
+if [ -n "${TOLLGATE_CLERK_KEY:-}" ]; then
+  beat "4  pay it."
+  "$bin" pay "$gate/$poem"
+  echo
+fi
+echo "  back to prez.html."
