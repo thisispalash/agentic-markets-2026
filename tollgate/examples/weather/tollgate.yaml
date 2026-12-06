@@ -1,0 +1,19 @@
+provider: acme
+network: eip155:84532
+asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+facilitator: https://x402.org/facilitator
+pay_to: "0x0000000000000000000000000000000000000001"
+pot: "0x0000000000000000000000000000000000000000"
+points_per_usdc: 100
+expiry: 7d
+operations:
+  "GET /health":
+    price: "0"
+  "GET /weather":
+    price: "1"
+    rebate_bps: 1000
+    accept_points: true
+    slug: weather
+  "GET /items/{id}":
+    price: "1"
+    slug: item
