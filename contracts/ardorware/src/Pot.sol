@@ -106,7 +106,10 @@ contract Pot {
         if (burnedId[paymentId]) revert PaymentAlreadyBurned(paymentId);
         if (points == 0 || pointsAlive == 0 || usdcHeld == 0) revert ZeroAmount();
         uint256 liability = points * usdcHeld / pointsAlive;
-        _take(payer, points);
+        (uint256[] memory amounts, uint64[] memory expiries, uint256 count) = _take(payer, points);
+        amounts;
+        expiries;
+        count;
         pointsAlive -= points;
         usdcHeld -= liability;
         burnedId[paymentId] = true;
@@ -158,16 +161,32 @@ contract Pot {
         hook = next;
     }
 
-    function _take(address owner, uint256 points) internal {
+    function transferLots(address from, address to, uint256 points) external {
+        if (msg.sender != hook || hook == address(0)) revert NotHook(msg.sender);
+        if (!pointsToken.resaleOpen()) revert NotHook(msg.sender);
+        if (from == address(0) || to == address(0) || from == to || points == 0) revert ZeroAmount();
+        (uint256[] memory amounts, uint64[] memory expiries, uint256 count) = _take(from, points);
+        for (uint256 i = 0; i < count; i++) {
+            lots[to].push(Lot({remaining: amounts[i], expiresAt: expiries[i]}));
+        }
+    }
+
+    function _take(address owner, uint256 points)
+        internal
+        returns (uint256[] memory amounts, uint64[] memory expiries, uint256 count)
+    {
         uint256 have = livePoints(owner);
         if (have < points) revert InsufficientLivePoints(owner, have, points);
+        uint256 n = lots[owner].length;
+        amounts = new uint256[](n);
+        expiries = new uint64[](n);
         uint256 left = points;
-        Lot[] storage list = lots[owner];
         while (left > 0) {
             uint256 best = type(uint256).max;
             uint64 bestExp = type(uint64).max;
-            uint256 n = list.length;
-            for (uint256 i = 0; i < n; i++) {
+            Lot[] storage list = lots[owner];
+            uint256 len = list.length;
+            for (uint256 i = 0; i < len; i++) {
                 if (list[i].remaining == 0 || list[i].expiresAt <= block.timestamp) continue;
                 if (list[i].expiresAt < bestExp || (list[i].expiresAt == bestExp && i < best)) {
                     best = i;
@@ -177,6 +196,9 @@ contract Pot {
             uint256 chunk = list[best].remaining;
             if (chunk > left) chunk = left;
             list[best].remaining -= chunk;
+            amounts[count] = chunk;
+            expiries[count] = bestExp;
+            count++;
             left -= chunk;
         }
     }

@@ -255,6 +255,60 @@ contract VectorsTest is Test {
         pot.quote(1_000_000);
     }
 
+    function test_transferLotsMovesSoonestFirst() public {
+        address seller = address(0xA11CE);
+        address inventory = address(0xF00D);
+        vm.prank(provider);
+        pot.setHook(address(this));
+        vm.prank(provider);
+        points.setResale(true, address(this), inventory);
+        vm.prank(provider);
+        pot.setExpirySeconds(10);
+        _pay(seller, bytes32("early"), 100_000, 100_000); // 10 points
+        vm.prank(provider);
+        pot.setExpirySeconds(30 days);
+        _pay(seller, bytes32("later"), 100_000, 100_000); // 10 points
+        uint256 held = pot.usdcHeld();
+        uint256 alive = pot.pointsAlive();
+        pot.transferLots(seller, inventory, 10);
+        assertEq(pot.livePoints(seller), 10);
+        assertEq(pot.livePoints(inventory), 10);
+        assertEq(pot.usdcHeld(), held);
+        assertEq(pot.pointsAlive(), alive);
+        assertEq(points.balanceOf(seller), 20e18);
+        vm.warp(block.timestamp + 11);
+        // The moved lot kept the early expiry. Do not settleExpired(inventory):
+        // inventory is the pool manager, and that call must revert.
+        assertEq(pot.livePoints(inventory), 0);
+        assertEq(pot.livePoints(seller), 10);
+        assertEq(pot.pointsAlive(), 20);
+    }
+
+    function test_strangerCannotTransferLots() public {
+        vm.prank(provider);
+        pot.setHook(address(0xBEEF));
+        vm.expectRevert();
+        pot.transferLots(address(0xA11CE), address(0xB0B), 1);
+    }
+
+    function test_settleExpiredRejectsPoolManager() public {
+        vm.prank(provider);
+        points.setResale(true, address(0xBEEF), address(0xF00));
+        vm.expectRevert();
+        pot.settleExpired(address(0xF00));
+    }
+
+    function test_resaleLetsPoolManagerSendPointsBack() public {
+        address inventory = address(0xF00);
+        vm.prank(provider);
+        points.setResale(true, address(0xBEEF), inventory);
+        _pay(address(this), bytes32("lp"), 100_000, 100_000);
+        points.transfer(inventory, 10e18);
+        vm.prank(inventory);
+        points.transfer(address(0xA11CE), 1e18);
+        assertEq(points.balanceOf(address(0xA11CE)), 1e18);
+    }
+
     function test_pegChangeDoesNotRewriteLots() public {
         _pay(address(0xA11CE), bytes32("old"), 100_000, 100_000);
         vm.prank(provider);
