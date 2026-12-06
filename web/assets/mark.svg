@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ardorware">
+  <rect width="512" height="512" fill="#000"/>
+  <rect x="96" y="72" width="36" height="368" fill="#fff"/>
+  <rect x="380" y="72" width="36" height="368" fill="#fff"/>
+  <rect x="96" y="72" width="320" height="36" fill="#fff"/>
+  <rect x="64" y="238" width="384" height="36" fill="#e10600"/>
+</svg>

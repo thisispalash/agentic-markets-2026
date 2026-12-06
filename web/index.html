@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ardorware</title>
+  <meta name="description" content="Put any API behind tollgate. Priced routes answer 402. A slice of the USDC stays with the caller, and it is worth more when other points expire.">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <meta property="og:title" content="Ardorware">
+  <meta property="og:description" content="Any API. In front of it. A slice stays.">
+  <meta property="og:image" content="assets/banner.svg">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #000; color: #fff; }
+    body {
+      font-family: Helvetica, Arial, sans-serif;
+      line-height: 1.35;
+    }
+    a { color: inherit; }
+    header, main, footer { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 28px;
+      padding-bottom: 28px;
+      letter-spacing: 0.14em;
+      font-size: 13px;
+    }
+    header img { width: 36px; height: 36px; display: block; }
+    h1 {
+      font-size: clamp(64px, 12vw, 128px);
+      line-height: 0.9;
+      letter-spacing: -0.04em;
+      font-weight: 700;
+      margin: 8vh 0 24px;
+    }
+    h1 em { font-style: normal; color: #e10600; }
+    .lede {
+      max-width: 38rem;
+      font-size: 22px;
+      color: #ddd;
+      margin: 0 0 12vh;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 28px;
+      border-top: 1px solid #222;
+      padding: 36px 0 64px;
+    }
+    h2 {
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      font-weight: 700;
+      color: #e10600;
+      margin: 0 0 12px;
+    }
+    p { margin: 0; color: #ccc; font-size: 17px; }
+    figure { margin: 0 0 64px; }
+    figure img { width: 100%; height: auto; display: block; border: 1px solid #222; }
+    figcaption { margin-top: 10px; color: #666; font-size: 13px; letter-spacing: 0.08em; }
+    footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      border-top: 1px solid #222;
+      padding: 24px;
+      color: #888;
+      font-size: 14px;
+    }
+    @media (max-width: 720px) {
+      .row { grid-template-columns: 1fr; }
+      footer { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span>ARDORWARE</span>
+    <img src="assets/mark.svg" alt="">
+  </header>
+  <main>
+    <h1>Any API.<br>In front of it.<br><em>A slice stays.</em></h1>
+    <p class="lede">Tollgate reads the OpenAPI file you already have and stands in front of the server. You do not fork it. A free route is proxied. A priced route, unpaid, is 402.</p>
+    <div class="row">
+      <section>
+        <h2>THE GATE</h2>
+        <p>The caller signs USDC on Ethereum Sepolia. Tollgate submits the transfer. The upstream never sees the payment headers.</p>
+      </section>
+      <section>
+        <h2>THE SLICE</h2>
+        <p>You keep most of the dollar. A rebate is minted to the caller as points. One hundred points for each dollar of that rebate.</p>
+      </section>
+      <section>
+        <h2>THE CLOCK</h2>
+        <p>Points expire. The USDC stays. Whoever is still holding claims what the others lost. A hundred becomes ninety-five. A Uniswap v4 hook will not let a swap clear below that rate.</p>
+      </section>
+    </div>
+    <figure>
+      <img src="assets/flow.svg" alt="Their API, then tollgate, then 402. The rate moves from 100 to 95.">
+      <figcaption>THEIR API. OUR PROCESS. THEIR HOST UNCHANGED.</figcaption>
+    </figure>
+  </main>
+  <footer>
+    <span>Ethereum Sepolia. x402. Uniswap v4.</span>
+    <a href="https://github.com/thisispalash/agentic-markets-2026">Source</a>
+  </footer>
+</body>
+</html>

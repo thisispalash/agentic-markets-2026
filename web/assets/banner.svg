@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Ardorware. Any API. A slice stays.">
+  <rect width="1200" height="630" fill="#000"/>
+  <rect x="72" y="72" width="28" height="220" fill="#fff"/>
+  <rect x="292" y="72" width="28" height="220" fill="#fff"/>
+  <rect x="72" y="72" width="248" height="28" fill="#fff"/>
+  <rect x="48" y="168" width="296" height="28" fill="#e10600"/>
+  <text x="400" y="250" fill="#fff" font-family="Helvetica, Arial, sans-serif" font-size="108" font-weight="700" letter-spacing="-4">Any API.</text>
+  <text x="400" y="390" fill="#e10600" font-family="Helvetica, Arial, sans-serif" font-size="108" font-weight="700" letter-spacing="-4">A slice stays.</text>
+  <text x="72" y="560" fill="#fff" font-family="Helvetica, Arial, sans-serif" font-size="28" letter-spacing="6">ARDORWARE</text>
+</svg>
