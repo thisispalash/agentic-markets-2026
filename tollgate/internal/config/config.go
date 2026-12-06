@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"math/big"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,14 +18,13 @@ import (
 )
 
 const (
-	DefaultProvider    = "acme"
-	DefaultNetwork     = "eip155:84532"
-	DefaultAsset       = "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
-	DefaultFacilitator = "https://x402.org/facilitator"
-	DefaultPayTo       = "0x0000000000000000000000000000000000000001"
-	DefaultPot         = "0x0000000000000000000000000000000000000000"
-	DefaultPoints      = 100
-	DefaultExpiry      = "7d"
+	DefaultProvider = "acme"
+	DefaultNetwork  = "eip155:84532"
+	DefaultAsset    = "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+	DefaultPayTo    = "0x0000000000000000000000000000000000000001"
+	DefaultPot      = "0x0000000000000000000000000000000000000000"
+	DefaultPoints   = 100
+	DefaultExpiry   = "7d"
 )
 
 var (
@@ -63,7 +61,6 @@ type File struct {
 	Network       string
 	ChainID       *big.Int
 	Asset         string
-	Facilitator   string
 	PayTo         string
 	Pot           string
 	PointsPerUsdc int64
@@ -90,7 +87,6 @@ func Load(ops []spec.Operation, raw []byte) (*File, error) {
 		Provider:      doc.provider,
 		Network:       doc.network,
 		Asset:         doc.asset,
-		Facilitator:   doc.facilitator,
 		PayTo:         doc.payTo,
 		Pot:           doc.pot,
 		PointsPerUsdc: doc.points,
@@ -199,7 +195,6 @@ func InitYAML(ops []spec.Operation) ([]byte, error) {
 		"provider", strNode(DefaultProvider),
 		"network", strNode(DefaultNetwork),
 		"asset", strNode(DefaultAsset),
-		"facilitator", strNode(DefaultFacilitator),
 		"pay_to", strNode(DefaultPayTo),
 		"pot", strNode(DefaultPot),
 		"points_per_usdc", intNode(DefaultPoints),
@@ -254,10 +249,6 @@ func (f *File) validateTop() error {
 	if f.PointsPerUsdc <= 0 {
 		return fmt.Errorf("points_per_usdc must be a positive integer")
 	}
-	u, err := url.Parse(f.Facilitator)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return fmt.Errorf("facilitator must be an absolute http or https URL")
-	}
 	return nil
 }
 
@@ -269,15 +260,14 @@ func parseAddr(name, s string) (string, error) {
 }
 
 type parsed struct {
-	provider    string
-	network     string
-	asset       string
-	facilitator string
-	payTo       string
-	pot         string
-	points      int64
-	expiry      time.Duration
-	ops         *yaml.Node
+	provider string
+	network  string
+	asset    string
+	payTo    string
+	pot      string
+	points   int64
+	expiry   time.Duration
+	ops      *yaml.Node
 }
 
 type rawOp struct {
@@ -316,7 +306,7 @@ func parseYAML(raw []byte) (*parsed, error) {
 		case "asset":
 			p.asset = v.Value
 		case "facilitator":
-			p.facilitator = v.Value
+			return nil, fmt.Errorf("config: tollgate settles USDC itself; remove facilitator")
 		case "pay_to":
 			p.payTo = v.Value
 		case "pot":
@@ -339,7 +329,7 @@ func parseYAML(raw []byte) (*parsed, error) {
 			return nil, fmt.Errorf("config: unknown field %s", k)
 		}
 	}
-	for _, req := range []string{"provider", "network", "asset", "facilitator", "pay_to", "pot", "points_per_usdc", "expiry", "operations"} {
+	for _, req := range []string{"provider", "network", "asset", "pay_to", "pot", "points_per_usdc", "expiry", "operations"} {
 		if !seen[req] {
 			return nil, fmt.Errorf("config: missing %s", req)
 		}

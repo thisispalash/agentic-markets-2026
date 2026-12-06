@@ -98,7 +98,6 @@ func TestCheckPricedAndInvalid(t *testing.T) {
 provider: acme
 network: eip155:84532
 asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
-facilitator: https://x402.org/facilitator
 pay_to: "0x0000000000000000000000000000000000000001"
 pot: "0x0000000000000000000000000000000000000000"
 points_per_usdc: 100
@@ -156,7 +155,6 @@ func TestServeRejectsPathAndMissingEnv(t *testing.T) {
 provider: acme
 network: eip155:84532
 asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
-facilitator: https://x402.org/facilitator
 pay_to: "0x0000000000000000000000000000000000000001"
 pot: "0x0000000000000000000000000000000000000002"
 points_per_usdc: 100

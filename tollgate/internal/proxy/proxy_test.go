@@ -156,7 +156,6 @@ func load(t *testing.T, pot, opsYAML string) *config.File {
 provider: acme
 network: eip155:84532
 asset: "` + asset + `"
-facilitator: https://x402.org/facilitator
 pay_to: "` + payTo + `"
 pot: "` + pot + `"
 points_per_usdc: 100
