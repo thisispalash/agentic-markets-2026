@@ -16,8 +16,8 @@ Do not open another deck. The terminal later is the same slides, with their serv
 | 1:20 | a slice, stays, in their hand |
 | 1:50 | the clock, 100, hers die, 95 |
 | 2:40 | who stays, gets, who doesn't |
-| 3:00 | watch. Terminal, three beats, one per slide you already showed. |
-| 5:00 | come back |
+| 3:00 | watch. Terminal, from the repo root. Deploy, then the proxy, then pay, then balances. |
+| 8:00 | come back |
 
 ---
 
@@ -75,35 +75,51 @@ That is the product. Who stays gets what who doesn't. The pool will buy the poin
 
 ## watch
 
-Leave the deck on this word. The next three things are the slides you already said, on their real server. PoetryDB is not ours. It is a public poem API.
+Leave the deck on this word. Everything below is one terminal, from the repo root. That is the directory which contains `tollgate/` and `demo/`. Do not `cd tollgate` first.
 
-Beat 1. Their API, no gate. Advance nothing yet. Say "this already answers," and run:
+Say this while the transactions confirm. Sepolia is one block at a time, and the command does not print until the end. The silence is the deploy.
 
-```
-curl -fsS https://poetrydb.org/title/Ozymandias/lines.json
-```
+"We do not deploy their API. PoetryDB is already on the internet. We do not deploy USDC. Circle's USDC is already on Ethereum Sepolia. We deploy the four contracts that sit between them."
 
-Beat 2. In front. From the repo:
+1. Points token. The rebate. Symbol TESTREBATE. Only the pot can mint it.
+2. Splitter. This is `payTo`. A dollar arrives, ninety cents stay as the fee, ten cents are the rebate.
+3. Pot. The ledger. It records a lot of 10 points for that ten cents, and a clock of seven days.
+4. Hook, then a new Uniswap v4 pool of TESTREBATE against USDC. The pool starts at 100 points per dollar. `pool_open` is no, so only tollgate can swap. Their API is still untouched.
 
-```
+Then the gate, the unpaid 402, the paid call, and the balance. The second balance is the proof: 10 live points, expiry a week out, pot holding 0.10 USDC.
+
+```bash
+cd /Users/theprimefibber/src/hackathons/agentic-markets/src
+if [ -f /tmp/tollgate-demo.pid ]; then kill "$(cat /tmp/tollgate-demo.pid)" 2>/dev/null || true; fi
+set -a && . ./.env && set +a
 cd tollgate && go build -o bin/tollgate ./cmd/tollgate
-./bin/tollgate serve \
+./bin/tollgate deploy \
   --spec ../demo/tollgate/openapi.yaml \
   --config ../demo/tollgate/tollgate.yaml \
-  --upstream https://poetrydb.org
+  --rpc "$TOLLGATE_RPC" \
+  --private-key "$TOLLGATE_CLERK_KEY" \
+  --token-symbol TESTREBATE \
+  --expiry-seconds 604800 \
+  --rebate-bps 1000 \
+  --pool-open no
+cd ..
+./demo/tollgate/balances.sh
+cd demo/tollgate && ./show.sh
+./balances.sh
 ```
 
-Say "their routes, our process. Authors are free. The poem has a price and a rebate. We did not change their code."
+`balances.sh` before `show.sh` should say `live points 0`. After `show.sh`, it should say `live points 10`, `pot usdc 0.100000`, and one lot: `10 points`, `live`, about seven days out.
 
-Beat 3. 402. Another terminal:
+`show.sh` prints four beats. Press return after each.
 
-```
-curl -sS -D- http://127.0.0.1:4020/title/Ozymandias/lines.json
-```
+1. Their API, no gate. The poem prints.
+2. Tollgate in front. `mint=10` is the rebate for paying one dollar in USDC.
+3. Unpaid. HTTP 402. `points 100` is the cost of paying that dollar in points, not the rebate. `poem lines in this body: False`.
+4. Paid. Wait. Do not talk through the silence. `HTTP 200` and the poem means the dollar settled and the 10 points were minted.
 
-Say "same path. Payment required. One dollar, or the points. Their host is on the other side and does not know."
+The old pot, with 20 points, is no longer the one in the yaml. Leave it. The video uses the contracts this deploy just printed.
 
-Read the amount off the screen if the room is quiet. Come back to the deck.
+Come back to the deck.
 
 ## come back
 
