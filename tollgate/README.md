@@ -6,7 +6,7 @@ tollgate is one reverse proxy. A provider runs the API they already have, and ru
 client -> tollgate -> upstream HTTP API
 ```
 
-Tollgate reads an OpenAPI file and `tollgate.yaml`. It matches the method and the path template. A free operation is proxied. An unpaid priced operation is HTTP 402. A settled USDC payment is proxied. When a pot is configured, the clerk calls the splitter and then the pot. A points payment is a burn the client already sent. Tollgate checks that burn and proxies. It does not call the facilitator for points.
+Tollgate reads an OpenAPI file and `tollgate.yaml`. It matches the method and the path template. A free operation is proxied. An unpaid priced operation is HTTP 402. A USDC payment is a signed authorization. Tollgate checks that signature and submits the transfer itself, then proxies. When a pot is configured, the clerk calls the splitter and then the pot. A points payment is a burn the client already sent. Tollgate checks that burn and proxies. Points do not go through USDC settlement.
 
 The upstream service stays as it is. Tollgate does not authenticate the hop to the upstream.
 
@@ -26,22 +26,23 @@ With no arguments, tollgate prints this help and exits 0.
 
 ## Example mode and a pot
 
-`pot` of the zero address is example mode. Quotes use an empty pot in memory. No transaction is sent.
+`pot` of the zero address is example mode. Quotes use an empty pot in memory. The clerk sends no transaction.
 
-Any other `pot` is chain mode. `quote`, `account`, `mint`, and burn checks use the Ethereum RPC.
+Any other `pot` is chain mode. `quote`, `account`, `mint`, and burn checks use the Ethereum RPC. USDC settlement uses the same RPC in either mode, once the facilitator key is set.
 
 A 1 USDC price with a 10% rebate mints 10 points, while paying that call with points on an empty pot costs 100 points.
 
 ## Environment
 
-`serve` reads these when `pot` is not the zero address. Example mode does not need them.
+Copy `.env.example` to `.env` and fill it in. Tollgate reads the process environment. It does not load the file by itself.
 
 | Name | Meaning |
 | --- | --- |
-| `TOLLGATE_CLERK_KEY` | Hex private key of the clerk. A leading `0x` is optional. |
-| `TOLLGATE_RPC` | HTTP URL of an Ethereum node. |
+| `TOLLGATE_RPC` | HTTP URL of an Ethereum node. Required to settle USDC, and required in chain mode. |
+| `TOLLGATE_FACILITATOR_KEY` | Hex private key that pays gas and submits the USDC transfer. A leading `0x` is optional. This key does not hold the payer's USDC. |
+| `TOLLGATE_CLERK_KEY` | Hex private key of the splitter's clerk. Required when `pot` is not the zero address. It calls `account` and `mint`. It can be the same key as `TOLLGATE_FACILITATOR_KEY`. |
 
-If `pot` is set and either variable is missing, tollgate exits before it listens. The key is never logged.
+Example mode still listens when the facilitator key is missing, and it prints that USDC settlement is off. A priced call can still return 402. Chain mode exits before it listens when any of the three is missing. Keys are never logged.
 
 ## Upstream
 

@@ -22,7 +22,9 @@ tollgate init --spec openapi.yaml --out tollgate.yaml
 
 Edit `tollgate.yaml` and set the weather price. The committed file prices `GET /weather` at `"1"` (1 USDC), with `rebate_bps: 1000` and `accept_points: true`. `GET /health` is `"0"`. `GET /items/{id}` is `"1"`.
 
-Build tollgate from the module directory (`go build -o bin/tollgate ./cmd/tollgate`), then from this directory:
+Build tollgate from the module directory (`go build -o bin/tollgate ./cmd/tollgate`). Copy `.env.example` to `.env` when you want a real USDC settlement. The gas key is `TOLLGATE_FACILITATOR_KEY` and the node is `TOLLGATE_RPC`. Without them, unpaid calls still return 402 and settlement stays off.
+
+From this directory:
 
 ```
 tollgate serve --spec openapi.yaml --config tollgate.yaml --upstream http://127.0.0.1:8080
