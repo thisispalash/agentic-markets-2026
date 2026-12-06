@@ -11,8 +11,8 @@ contract PointsToken {
     event Transfer(address indexed from, address indexed to, uint256 amount);
     event Approval(address indexed owner, address indexed spender, uint256 amount);
 
-    string public constant name = "Reward Points";
-    string public constant symbol = "RPTS";
+    string public name;
+    string public symbol;
     uint8 public constant decimals = 18;
 
     uint256 public totalSupply;
@@ -26,10 +26,12 @@ contract PointsToken {
     bool public resaleOpen;
     address public deployer;
 
-    constructor(address provider_) {
+    constructor(address provider_, string memory name_, string memory symbol_) {
         if (provider_ == address(0)) revert NotProvider(provider_);
         provider = provider_;
         deployer = msg.sender;
+        name = name_;
+        symbol = symbol_;
     }
 
     function setPot(address next) external {
@@ -85,6 +87,11 @@ contract PointsToken {
 
     function _transfer(address from, address to, uint256 amount) internal {
         if (!_open(from, to)) revert TransferClosed(from, to);
+        // A holder cannot push points into the pool or the hook. The only successful
+        // debit onto those addresses is a pull: msg.sender is the pool manager or the hook.
+        if ((to == poolManager || to == hook) && msg.sender != poolManager && msg.sender != hook) {
+            revert TransferClosed(from, to);
+        }
         balanceOf[from] -= amount;
         balanceOf[to] += amount;
         emit Transfer(from, to, amount);
