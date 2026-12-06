@@ -26,11 +26,13 @@ Usage:
   tollgate init --spec openapi.yaml [--out tollgate.yaml]
   tollgate check --spec openapi.yaml --config tollgate.yaml
   tollgate deploy --spec openapi.yaml [--config tollgate.yaml]
+  tollgate pay URL
   tollgate serve --spec openapi.yaml --config tollgate.yaml --upstream http://127.0.0.1:8080 [--listen 127.0.0.1:4020]
 `
 
 // Run executes one invocation. args are the arguments after the program name.
 func Run(args []string, stdout, stderr io.Writer) int {
+	loadEnv()
 	if len(args) == 0 {
 		fmt.Fprint(stdout, helpText)
 		return 0
@@ -44,6 +46,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return cmdDeploy(args[1:], stdout, stderr)
 	case "serve":
 		return cmdServe(args[1:], stdout, stderr)
+	case "pay":
+		return cmdPay(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, helpText)
 		return 0

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
+	"golang.org/x/term"
 
 	"tollgate/internal/chain"
 	"tollgate/internal/config"
@@ -221,6 +222,9 @@ func keyPresent(raw []byte, key string) bool {
 }
 
 func prompt(stdout, stderr io.Writer, label string) (string, error) {
+	if strings.Contains(strings.ToLower(label), "key") {
+		return promptSecret(stderr, label)
+	}
 	fmt.Fprintln(stdout, label)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && len(strings.TrimSpace(line)) == 0 {
@@ -228,6 +232,20 @@ func prompt(stdout, stderr io.Writer, label string) (string, error) {
 		return "", fmt.Errorf("missing %s", label)
 	}
 	return strings.TrimSpace(line), nil
+}
+
+func promptSecret(stderr io.Writer, label string) (string, error) {
+	fmt.Fprintf(stderr, "%s: ", label)
+	buf, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(stderr)
+	if err != nil {
+		return "", fmt.Errorf("missing %s", label)
+	}
+	line := strings.TrimSpace(string(buf))
+	if line == "" {
+		return "", fmt.Errorf("missing %s", label)
+	}
+	return line, nil
 }
 
 func splitToken(line string) (name, symbol string) {
