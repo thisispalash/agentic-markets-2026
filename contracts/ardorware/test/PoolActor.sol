@@ -22,6 +22,10 @@ contract PoolActor is IUnlockCallback {
         delta = abi.decode(result, (BalanceDelta));
     }
 
+    function initialize(PoolKey calldata key, uint160 sqrtPriceX96) external returns (int24 tick) {
+        tick = manager.initialize(key, sqrtPriceX96);
+    }
+
     function modify(PoolKey calldata key, IPoolManager.ModifyLiquidityParams calldata params)
         external
         returns (BalanceDelta delta)
@@ -34,10 +38,11 @@ contract PoolActor is IUnlockCallback {
         require(msg.sender == address(manager), "not manager");
         (uint8 action, bytes memory args) = abi.decode(data, (uint8, bytes));
         if (action == 1) {
-            (PoolKey memory key, IPoolManager.SwapParams memory params) = abi.decode(args, (PoolKey, IPoolManager.SwapParams));
-            BalanceDelta delta = manager.swap(key, params, "");
-            _settle(key, delta);
-            return abi.encode(delta);
+            (PoolKey memory swapKey, IPoolManager.SwapParams memory swapParams) =
+                abi.decode(args, (PoolKey, IPoolManager.SwapParams));
+            BalanceDelta swapDelta = manager.swap(swapKey, swapParams, "");
+            _settle(swapKey, swapDelta);
+            return abi.encode(swapDelta);
         }
         (PoolKey memory key, IPoolManager.ModifyLiquidityParams memory params) =
             abi.decode(args, (PoolKey, IPoolManager.ModifyLiquidityParams));
