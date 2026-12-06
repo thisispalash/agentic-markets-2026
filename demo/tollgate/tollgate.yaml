@@ -1,0 +1,15 @@
+provider: poetrydb
+network: eip155:11155111
+asset: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
+pay_to: "0x0000000000000000000000000000000000000001"
+pot: "0x0000000000000000000000000000000000000000"
+points_per_usdc: 100
+expiry: 7d
+operations:
+  "GET /author":
+    price: "0"
+  "GET /title/{title}/lines.json":
+    price: "1"
+    rebate_bps: 1000
+    accept_points: true
+    slug: lines
