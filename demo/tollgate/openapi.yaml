@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info:
+  title: poetrydb
+  version: "1"
+paths:
+  /author:
+    get:
+      operationId: authors
+      summary: Authors
+      responses:
+        "200":
+          description: author names
+  /title/{title}/lines.json:
+    get:
+      operationId: lines
+      summary: Lines of one poem
+      responses:
+        "200":
+          description: lines

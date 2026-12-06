@@ -1,0 +1,26 @@
+openapi: 3.0.3
+info:
+  title: weather
+  version: "0.0.1"
+paths:
+  /health:
+    get:
+      operationId: health
+      summary: Health
+      responses:
+        "200":
+          description: ok
+  /weather:
+    get:
+      operationId: weather
+      summary: Weather
+      responses:
+        "200":
+          description: weather
+  /items/{id}:
+    get:
+      operationId: item
+      summary: Item
+      responses:
+        "200":
+          description: item
