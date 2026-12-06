@@ -1,66 +1,42 @@
-## Foundry
+# Ardorware
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+Reward contracts for one provider. Tollgate pays USDC into the splitter. The splitter keeps the fee and forwards the rebate to the pot. The pot mints expiring points. A separate Uniswap v4 pool is the resale market.
 
-Foundry consists of:
+| Contract | Role |
+| --- | --- |
+| `Splitter` | `account` splits a USDC payment into a provider fee and a pot rebate |
+| `Pot` | Quotes the points price, mints expiring lots, burns them, sweeps empty backing |
+| `PointsToken` | ERC-20 `RPTS`, 18 decimals. One whole point is `1e18` |
+| `RewardHook` | Keeps the v4 points/USDC pool from trading below the pot |
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+The pot is not the pool. The pool fee is `0` and the tick spacing is `60`. The floor is atomic USDC (6 decimals) per one whole point. Equal to the floor is allowed. The hook does not move the pot's USDC, and it does not write the pot rate into `slot0` after initialize.
 
-## Documentation
+USDC amounts are atomic. `1_000_000` is one USDC. `pointsPerUsdc` is `100`, so a rebate of `100_000` (0.10 USDC) mints 10 points.
 
-https://book.getfoundry.sh/
+## Tests
 
-## Usage
-
-### Build
-
-```shell
-$ forge build
-```
-
-### Test
+From this directory, with no RPC:
 
 ```shell
-$ forge test
+forge test
 ```
 
-### Format
+The dependencies are git submodules. After a fresh clone:
 
 ```shell
-$ forge fmt
+git submodule update --init --recursive
 ```
 
-### Gas Snapshots
+## Tollgate
+
+Tollgate calls `splitter.account`, then `pot.mint`, and reads `pot.quote`. Those three signatures are fixed.
+
+## Deploy
+
+`PROVIDER`, `CLERK`, and `PRIVATE_KEY` are required. `DEPLOY_HOOK=1` also requires `POOL_MANAGER`, the Uniswap v4 PoolManager the hook is bound to. The script does not initialize a pool.
 
 ```shell
-$ forge snapshot
+DEPLOY_HOOK=1 forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast
 ```
 
-### Anvil
-
-```shell
-$ anvil
-```
-
-### Deploy
-
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+The v4 liquidity math for the floor range does not land on a multiple of `1e18` points. `RewardHook` reverts `FractionalPoints` on that delta, so a provider cannot yet add the prescribed position. The pot, the splitter, and the points token do not depend on that position.
